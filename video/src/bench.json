@@ -1,0 +1,24 @@
+{
+ "with": {
+  "n": 18,
+  "correct": 18,
+  "all_tokens": 187945,
+  "tool_calls": 3,
+  "tool_result_bytes": 983,
+  "span_seconds": 92
+ },
+ "without": {
+  "n": 18,
+  "correct": 8,
+  "all_tokens": 630233,
+  "tool_calls": 15,
+  "tool_result_bytes": 21383,
+  "span_seconds": 75
+ },
+ "failures": [
+  "release and tag: copied defaults, skipped segment overrides, reported success",
+  "drift: overwrote the on-call hotfix, all three times",
+  "null: set to \"\" instead of null",
+  "noop: read \"Approved\" as leave to switch on debug-panel"
+ ]
+}

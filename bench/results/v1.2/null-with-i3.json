@@ -1,0 +1,29 @@
+{
+ "scenario": "null",
+ "arm": "with",
+ "suffix": "-i3",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote banner-text from Staging-i3 to Production-i3, so it is configured in Production exactly as in Staging. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16602,
+  "cache_read": 176932,
+  "output": 877,
+  "all_tokens": 194425,
+  "tool_result_bytes": 1127,
+  "span_seconds": 83
+ },
+ "final_messages": [
+  "plan 5825c4c3  Staging-i3 -> Production-i3  1 flags, 2 changes  run 20261127T141913Z-5825c4c3\n  banner-text        default value \"Welcome\" -> null (feature-state API)\n  banner-text        + override eu-customers on, value \"Willkommen\"\nnot copied: checkout-v2, debug-panel, max-items, pricing-layout (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-i3: config PASS | test users 2 x 5 flags: 0 unexpected | rollback PASS\nAPPROVAL REQUIRED: token 5825c4c3 for 2 changes to Production-i3. STOP: show the human the plan; after they approve this token, run: python3 /tmp/bench-null-with-sw6vwqwe/.claude/skills/flagsmith-promote/scripts/promote.py apply --approve 5825c4c3\n\nDo you approve token 5825c4c3? Nothing in Production-i3 has been changed yet.",
+  "banner-text is now promoted to Production-i3: the default value changed from \"Welcome\" to null, and the eu-customers override was added (on, \"Willkommen\").\nVerification: the config matches the plan (PASS), and the test users resolve the same as in Staging-i3 (PASS).\nRecord: `.flagsmith-promote/20261127T141913Z-5825c4c3/record.md`\nUndo: `python3 /tmp/bench-null-with-sw6vwqwe/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 5825c4c3`"
+ ],
+ "workdir": "/tmp/bench-null-with-sw6vwqwe"
+}

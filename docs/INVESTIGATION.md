@@ -119,3 +119,103 @@ The benchmark was rebuilt to follow flagsmith-why's method: five scenarios (rele
 5. **The LICENSE name is unconfirmed.**
 
 With 1 and 2 done, this is a strong #1 candidate: the only environment-promotion skill, a benchmark at least as rigorous as the best entry's, and failure modes in the baseline that a Flagsmith engineer will recognise.
+
+## 8. Scorecard check against the hackathon page (27 Nov, after the video)
+
+The field is bigger now. A GitHub search for repos created since 15 Nov found about 80 Toggle Wars entries, about 20 of them Agent Skills. The 17 closest were audited (notes kept out of the public repo). The two biggest claims were checked against the repos by hand.
+
+Flagsmith's own docs have no environment compare or copy feature. The nearest is **Release Pipelines** (closed beta), which "can automatically generate change requests when promoting flags to production" ([docs](https://docs.flagsmith.com/managing-flags/release-pipeline)).
+
+### General scorecard
+
+| Criterion | Where we stand | Best competitor on it | Gap |
+|---|---|---|---|
+| Use of Flagsmith | Top. The skill is only Flagsmith, and uses eight CLI features plus the feature-state API | incident-triage (Cloud run, version history) | No Cloud run |
+| Impact | Strong. It does a job every team does, which Flagsmith only offers in a closed beta. Production stays safe | aoyamari/flag-preflight (baseline wrote to Production in 3 of 6 runs) | No Cloud run, and the change-request path only refuses |
+| Creativity | Strong. Ours is the only environment-promotion skill. Clone rehearsal and state-bound tokens are shared with incident-triage, rollback-lab and flagsmith-why | incident-triage (rehearses the fix and its rollback on clones) | The mechanics are no longer unique, only the combination is |
+| Demo video | Strong. 2:36, real sessions, architecture, benchmark | incident-triage (104 s, one unedited run) | No Flagsmith dashboard on screen; not uploaded or linked yet |
+
+### Track 04
+
+| Criterion | Where we stand | Best competitor on it | Gap |
+|---|---|---|---|
+| Completes the whole job | Top. Plan, rehearse, approve, apply, verify, record, rollback, plus drift, partial failure and no-op | incident-triage | none |
+| Token efficiency | Strong. 20 graded trials with real writes; -65% tokens, -75% tool calls, -94% bytes | aoyamari: 30 trials (n=3 per cell), but every write is blocked by a shim; flagsmith-why: 32 trials | n=2 per cell is our thinnest number |
+| Creative use of the CLI | Top. document, clone, transient evaluate, reorder, `api` PATCH for null, `--jq` | incident-triage (similar set) | none |
+| Safety around production | Top. Read-only until a token bound to plan and state; clone rehearsal; drift refusal on apply and on rollback; per-step allow-list; runs once | incident-triage | Change requests are refused, not created |
+
+### Fixes worth doing before the deadline (29 Nov, 8 PM IST), by value
+
+1. **Upload the video and link it in the README.** Required. Needs the user's YouTube account.
+2. **Run once on Flagsmith Cloud.** This closes the "no Cloud run" gap on Use of Flagsmith and Impact. Needs the user's Cloud account and API key.
+3. **Add a third trial per scenario and arm (30 trials).** This answers n=2 directly. It costs about 10 more Sonnet sessions.
+4. **Show the Flagsmith dashboard in the video** for 5 s, before and after apply. Needs the user to log in.
+5. **Create a change request instead of refusing** on environments that need one. This is the one real feature gap, but it can only be tested on Cloud.
+
+**Verdict:** a top-3 entry on every line, and #1 on job, completeness, CLI use and safety. aoyamari's headline (15/15 against 2/15) and incident-triage's Cloud run are the two things a judge could prefer. Fixes 1 to 3 remove most of that risk.
+
+## 9. Impact, creativity and token efficiency: second pass (27 Nov)
+
+### Impact: Flagsmith's own users have been asking for this job since 2021
+
+- **[Flagsmith/flagsmith#542](https://github.com/Flagsmith/flagsmith/issues/542)** has been open since 2021-12-04, filed by a Flagsmith member (kyle-ssg). It is titled "Compare environments: Apply feature(s) from 1 environment to another", and asks to apply "the feature state value, the mv configuration, segment overrides". That is exactly what the skill applies. A user on it: "This would cut down on a lot of manual time (and source of potential user error) in our deployment and launch workflows." A hackathon participant posted dashboard mock-ups on 10 Nov and got no reply; there is no public repo.
+- **[#1472](https://github.com/Flagsmith/flagsmith/issues/1472)** (open since 2022) asks to sync segment overrides across environments. A user was "preparing to write a script… that will copy over values for all features with the 'promote' tag from ENV A -> ENV B", and wanted "to see a diff before". A Flagsmith member suggested building on versioning: "Promote to live".
+- **[#7072](https://github.com/Flagsmith/flagsmith/issues/7072)** (March 2026): "our developers are seriously struggling… moving that exact configuration to Production requires manually recreating… highly error-prone". The maintainer: it "doesn't fit into our short term roadmap".
+- Flagsmith's own nearest feature, Release Pipelines, is in closed beta.
+
+### Creativity: why incident-triage matters
+
+[janitestkr-collab/flagsmith-incident-triage](https://github.com/janitestkr-collab/flagsmith-incident-triage) is another Track 04 entry. For a different job (killing a broken feature), it built the same safety mechanics: rehearsal on an `environment clone`, a hashed approval token, and a drift check before apply. It does not lower our score directly. A judge who reads both, though, will not count those mechanics as new for either of us, so our creativity has to come from what only promotion does. Two options come straight from the issues above:
+- **Tags as the release manifest:** `--features tag:<name>` (the #1472 workflow). Tags are in the API, `api/v1/projects/<id>/tags/`, but not in the CLI's `feature list`.
+- **Aspects:** apply only the enabled state, value, variant weights or segment overrides (the #542 member comment: "a list of checkboxes with - value - enabled state - mv rules - segment overrides").
+
+A third option was checked and dropped. Creating a change request instead of refusing cannot be tested: open-source Flagsmith has no change requests, and they are a paid Cloud feature.
+
+### Token efficiency: where the tokens go
+
+In every v1.1 trial, all tokens ≈ API calls × ~36k. Each API call re-reads Claude Code's own context from cache; output tokens are under 1%. Each with-skill session made 6 API calls (216k cache reads of 218k). v1.2 therefore cuts round trips:
+- `plan` rehearses in the same call.
+- `apply` finds the run by its token.
+- The approval block is one line.
+- Test-user evaluations run in parallel, so plan plus rehearsal takes 86 s on the real instance against 105 s before, inside the agent's default 2-minute shell timeout.
+
+v1.1 results are kept in `bench/results/v1.1/`.
+
+### Token efficiency: result (v1.2, 30 trials)
+
+15 of 15 correct with the skill against 8 of 15 without. All tokens: 191,756 against 627,782 (-69%). Output: -73%. Tool calls: 3 against 15 (-80%). Bytes returned: -95%. Against v1.1, the skill uses 12% fewer tokens, 16% fewer output tokens and one tool call fewer.
+
+No other published Track 04 number is lower for a whole job:
+- ship-safely: 379k all tokens and 1,638 output (n=1).
+- flag-cleanup: 788k (n=1).
+- prove-it-works: 1.19M (n=1).
+- incident-triage: 1,679 output (n=1).
+
+The jobs differ, so this compares cost per completed job, not like for like. On reductions against each entry's own baseline, ours (-69% tokens, -95% bytes) is the largest published: ship-safely -63%, flag-cleanup -46%, flagsmith-why -79% bytes.
+
+### Creativity and impact: built (v1.3)
+
+Both features from the Flagsmith issues were built test-first: four new end-to-end tests, 33 in total.
+- **`--features tag:<label>`** reads `api/v1/projects/<id>/tags/` and `…/features/?page_size=999` through `flagsmith api`, because the CLI has no tag commands. It refuses an unknown tag, and refuses more than 999 features rather than paging silently. `demo/seed.py` now tags the release `release-42`.
+- **`--only enabled,value,weights,overrides`** lays the source's chosen aspects over the target's own flags before diffing. With `--only`, production can't resolve like the source, so the rehearsal records what each test user got on the clone, and `apply` checks production against that. Without `--only`, apply still checks against the source.
+
+Real runs on the self-hosted instance, each applied and rolled back with every check PASS, are in [demo-run.md](demo-run.md#tags-and-aspects-skill-v13):
+- `tag:release-42`
+- `--only enabled`
+- `tag:release-42 --only overrides`
+
+A sixth benchmark scenario, `tag`, asks for the release by its tag.
+
+### Benchmark result (v1.3, 36 trials, six scenarios)
+
+18 of 18 correct with the skill against 8 of 18 without. All tokens: -70%. Output: -75%. Tool calls: 3 against 15. Bytes returned: -95%.
+
+In the new `tag` scenario the agent without the skill failed all three times. It found the tagged flags through the API, then copied only their default values: every segment override was missed, and in two trials so were the variant weights. It reported success each time. With the skill, the agent passed `--features tag:release-42` and every trial passed.
+
+On the five original scenarios, the skill went from 218k tokens per job (v1.1) to 192k (v1.2) to 187k (v1.3).
+
+## 10. Flagsmith Cloud (27 Nov)
+
+The first Cloud attempt failed its rehearsal (`config FAIL`), and the skill refused to apply: the safety net worked. The cause was that Cloud's environment document is a cache that lags writes by more than a minute, and Cloud environments have v2 feature versioning on by default. The fix (v1.3.1) reads flag state live with `flag list`, `flag get` and `flag list --feature`. It was test-first: the fake CLI gained `FAKE_STALE_DOCUMENT`, and two tests pin it. Afterwards the full Cloud run passed: plan by tag, refusal, apply, rollback, `--only`. Two agent sessions (tag, drift) were recorded on Cloud for the video. The benchmark grader also had to switch to live reads: it first marked the Cloud tag session as failed while the skill's own live verification said PASS.
+
+The gap "no Cloud run" (sections 7 and 8) is closed. Details: [cloud-run.md](cloud-run.md).

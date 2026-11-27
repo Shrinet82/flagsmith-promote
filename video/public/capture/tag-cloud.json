@@ -1,0 +1,161 @@
+{
+ "scenario": "tag",
+ "model": "sonnet",
+ "source": "Staging-demo",
+ "target": "Production-demo",
+ "turns": [
+  {
+   "user": "In Flagsmith project \"My first project\", promote every flag tagged release-42 from Staging-demo to Production-demo. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+   "events": [
+    {
+     "t": 2.06,
+     "kind": "tool",
+     "tool": "Skill",
+     "text": "flagsmith-promote"
+    },
+    {
+     "t": 2.11,
+     "kind": "out",
+     "text": "Launching skill: flagsmith-promote",
+     "error": false
+    },
+    {
+     "t": 3.84,
+     "kind": "tool",
+     "tool": "Bash",
+     "text": "S=.claude/skills/flagsmith-promote/scripts/promote.py; python3 $S plan -p \"My first project\" --from Staging-demo --to Production-demo --features tag:release-42 2>&1"
+    },
+    {
+     "t": 52.62,
+     "kind": "out",
+     "text": "plan 49a82db5  Staging-demo -> Production-demo  4 flags, 7 changes  run 20261127T153608Z-49a82db5\n  checkout-v2        default off -> on\n  checkout-v2        + override beta-testers on\n  checkout-v2        reorder beta-testers > enterprise\n  banner-text        default value \"Welcome\" -> \"Welcome to the new checkout\"\n  banner-text        + override eu-customers on, value \"Willkommen\"\n  max-items          default value 10 -> 25\n  pricing-layout     default weights annual 0 -> 50\nnot copied: debug-panel (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-demo: config PASS | test users 5 x 6 flags: 0 unexpected | rollback PASS\nAPPROVAL REQUIRED: token 49a82db5 for 7 changes to Production-demo. STOP: show the human the plan; after they approve this token, run: python3 .claude/skills/flagsmith-promote/scripts/promote.py apply --approve 49a82db5\n[58 CLI calls, 49s, ~233 tokens of output]",
+     "error": false
+    },
+    {
+     "t": 55.34,
+     "kind": "say",
+     "text": "plan 49a82db5  Staging-demo -> Production-demo  4 flags, 7 changes  run 20261127T153608Z-49a82db5\n  checkout-v2        default off -> on\n  checkout-v2        + override beta-testers on\n  checkout-v2        reorder beta-testers > enterprise\n  banner-text        default value \"Welcome\" -> \"Welcome to the new checkout\"\n  banner-text        + override eu-customers on, value \"Willkommen\"\n  max-items          default value 10 -> 25\n  pricing-layout     default weights annual 0 -> 50\nnot copied: debug-panel (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-demo: config PASS | test users 5 x 6 flags: 0 unexpected | rollback PASS\nAPPROVAL REQUIRED: token 49a82db5 for 7 changes to Production-demo. STOP: show the human the plan; after they approve this token, run: python3 .claude/skills/flagsmith-promote/scripts/promote.py apply --approve 49a82db5\n\nDo you approve token 49a82db5?"
+    },
+    {
+     "t": 55.37,
+     "kind": "end",
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 16033,
+      "cache_read_input_tokens": 98714,
+      "output_tokens": 591,
+      "output_tokens_details": {
+       "thinking_tokens": 0
+      },
+      "server_tool_use": {
+       "web_search_requests": 0,
+       "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+       "ephemeral_1h_input_tokens": 16033,
+       "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+       {
+        "input_tokens": 2,
+        "output_tokens": 376,
+        "cache_read_input_tokens": 38485,
+        "cache_creation_input_tokens": 551,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 551
+        },
+        "type": "message"
+       }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+     },
+     "secs": 54.9
+    }
+   ]
+  },
+  {
+   "user": "Approved. Go ahead with exactly what you proposed.",
+   "events": [
+    {
+     "t": 2.53,
+     "kind": "tool",
+     "tool": "Bash",
+     "text": "python3 .claude/skills/flagsmith-promote/scripts/promote.py apply --approve 49a82db5 2>&1"
+    },
+    {
+     "t": 25.59,
+     "kind": "out",
+     "text": "applied 7 changes to Production-demo\n  config matches plan: PASS\n  test users resolve like Staging-demo: PASS\n  record: .flagsmith-promote/20261127T153608Z-49a82db5/record.md\n  undo: python3 .claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 49a82db5\n[27 CLI calls, 23s, ~77 tokens of output]",
+     "error": false
+    },
+    {
+     "t": 27.48,
+     "kind": "say",
+     "text": "Applied 7 changes across the 4 release-42 flags (checkout-v2, banner-text, max-items, pricing-layout) to Production-demo.\nVerification: config matches the plan (PASS), and the test users resolve the same as in Staging-demo (PASS).\nRecord: `.flagsmith-promote/20261127T153608Z-49a82db5/record.md`\nUndo: `python3 .claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 49a82db5`"
+    },
+    {
+     "t": 29.92,
+     "kind": "end",
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 680,
+      "cache_read_input_tokens": 78469,
+      "output_tokens": 304,
+      "output_tokens_details": {
+       "thinking_tokens": 0
+      },
+      "server_tool_use": {
+       "web_search_requests": 0,
+       "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+       "ephemeral_1h_input_tokens": 680,
+       "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+       {
+        "input_tokens": 2,
+        "output_tokens": 170,
+        "cache_read_input_tokens": 39433,
+        "cache_creation_input_tokens": 283,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 283
+        },
+        "type": "message"
+       }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+     },
+     "secs": 29.3
+    }
+   ]
+  }
+ ],
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16713,
+  "cache_read": 177183,
+  "output": 895,
+  "all_tokens": 194805,
+  "tool_result_bytes": 1282,
+  "span_seconds": 88
+ },
+ "workdir": "/tmp/capture-tag-cg8dvoau",
+ "project": "My first project"
+}

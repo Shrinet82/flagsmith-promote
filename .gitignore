@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 *.env
 flagsmith.json
+video/node_modules/
+video/out/
+docs/research/competitors-*.md

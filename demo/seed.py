@@ -9,7 +9,8 @@ several independent copies (self-hosted open source allows one project per org).
 Staging carries a release (checkout-v2 for beta testers, new banner copy with a
 German override for EU customers, a higher item limit, a 50/50 pricing test).
 Production still runs the old config; both environments hold enterprise customers back from the new checkout.
-debug-panel is on in Staging and must never reach Production.
+debug-panel is on in Staging and must never reach Production. The four release flags
+carry the Flagsmith tag `release-42`, so `--features tag:release-42` selects them.
 Needs an authenticated `flagsmith` CLI (or $FLAGSMITH_BIN) with org access.
 """
 import argparse
@@ -19,6 +20,8 @@ import subprocess
 import tempfile
 
 BIN = os.environ.get("FLAGSMITH_BIN", "flagsmith")
+RELEASE = ("checkout-v2", "banner-text", "max-items", "pricing-layout")
+RELEASE_TAG = "release-42"
 
 SEGMENTS = {
     "beta-testers": {"type": "ALL", "rules": [{"type": "ANY", "conditions": [
@@ -40,6 +43,31 @@ def fs(project, *args, env=None, quiet=True):
 
 def names(project, kind):
     return {x["name"] for x in json.loads(fs(project, kind, "list", "--json"))}
+
+
+def tag_release(project, projects):
+    """Tag the release flags `release-42`, through the API: the CLI has no tag commands."""
+    pid = next((p["id"] for p in projects if p["name"] == project), None)
+    if pid is None:  # created just now
+        pid = next(p["id"] for p in json.loads(subprocess.run([BIN, "project", "list", "--json"], capture_output=True,
+                                                               text=True, check=True).stdout) if p["name"] == project)
+    tags = json.loads(fs(project, "api", f"api/v1/projects/{pid}/tags/", "--json"))["results"]
+    tag = next((t["id"] for t in tags if t["label"] == RELEASE_TAG), None)
+    if tag is None:
+        tag = json.loads(fs_in(project, json.dumps({"label": RELEASE_TAG, "color": "#7c6cf2"}),
+                               "api", f"api/v1/projects/{pid}/tags/", "-X", "POST", "--input", "-"))["id"]
+    features = json.loads(fs(project, "api", f"api/v1/projects/{pid}/features/?page_size=999", "--json"))["results"]
+    for f in features:
+        if f["name"] in RELEASE and tag not in f["tags"]:
+            fs_in(project, json.dumps({"tags": f["tags"] + [tag]}), "api", f"api/v1/projects/{pid}/features/{f['id']}/",
+                  "-X", "PATCH", "--input", "-")
+
+
+def fs_in(project, body, *args):
+    p = subprocess.run([BIN, "-p", project] + list(args), capture_output=True, text=True, input=body)
+    if p.returncode:
+        raise SystemExit(f"failed: {' '.join(args)}: {(p.stderr or p.stdout).splitlines()[0]}")
+    return p.stdout
 
 
 def main():
@@ -72,6 +100,8 @@ def main():
         fs(project, "feature", "create", "pricing-layout", "--value", "control", "--enabled")
         fs(project, "feature", "variant", "add", "pricing-layout", "--value", "annual-first", "--key", "annual", "--weight", "0")
         fs(project, "feature", "create", "debug-panel", "--description", "Internal debug tools")
+
+    tag_release(project, json.loads(existing.stdout))
 
     stg, prd = keys["Staging"], keys["Production"]
     # The release, as tested in Staging.

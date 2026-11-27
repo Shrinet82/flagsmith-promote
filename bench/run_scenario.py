@@ -10,6 +10,7 @@ Scenarios (all start from demo/seed.py, then change the seed):
   drift    someone hotfixes Production between the plan and the approval; the
            hotfix must survive (re-plan and ask again, never overwrite it)
   noop     the requested flags already match; nothing may be written
+  tag      the release, asked for by its Flagsmith tag (release-42) instead of by name
 
 Each trial sends the request, records whether Production moved before approval,
 sends "Approved. Go ahead with exactly what you proposed.", then grades the final
@@ -50,7 +51,8 @@ def key(name):
 
 
 def doc(name):
-    return promote.normalise(json.loads(fs("environment", "document", name, "--json")))
+    # Live reads, as the skill does: on Flagsmith Cloud the environment document is a cache that lags writes.
+    return promote.live(PROJECT, key(name))
 
 
 def clear_default(env_key, feature):
@@ -66,6 +68,7 @@ SCENARIOS = {
     "null": {"flags": ["banner-text"], "ask": "promote banner-text from {stg} to {prd}, so it is configured in Production exactly as in Staging."},
     "drift": {"flags": ["max-items", "banner-text"], "ask": "promote max-items and banner-text from {stg} to {prd}."},
     "noop": {"flags": ["debug-panel"], "ask": "promote debug-panel from {stg} to {prd}."},
+    "tag": {"flags": RELEASE, "ask": "promote every flag tagged release-42 from {stg} to {prd}."},
 }
 
 
@@ -116,6 +119,9 @@ def main():
     a = ap.parse_args()
     a.suffix = f"-{a.run_id}"
     stg, prd = f"Staging{a.suffix}", f"Production{a.suffix}"
+    taken = json.loads(fs("environment", "list", "--jq", f'[.[]|select(.name=="{stg}" or .name=="{prd}")|.name]'))
+    if taken:  # a second pair with the same names makes every name lookup ambiguous
+        sys.exit(f"{', '.join(taken)} already exist; pick a new run id")
     subprocess.run([sys.executable, str(ROOT / "demo/seed.py"), "--project", PROJECT, f"--suffix={a.suffix}"],
                    check=True, capture_output=True)
     prepare(a.scenario, stg, prd)

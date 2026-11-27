@@ -11,9 +11,12 @@ real CLI's observable behaviour that promote.py depends on:
 - `evaluate` resolves segment overrides in priority order (EQUAL and IN only)
 
 $FAKE_FAIL_ON makes any command whose argv contains that string fail, to
-simulate a partial apply.
+simulate a partial apply. $FAKE_STALE_DOCUMENT freezes each environment's
+document at its first read, like Flagsmith Cloud's cached document; the other
+reads (`flag list`, `flag get`, `evaluate`) stay live.
 """
 import copy
+import fcntl
 import json
 import os
 import subprocess
@@ -188,6 +191,8 @@ def main(argv):
     if cmd == ["environment", "document"]:
         key, _ = env_by(state, rest[2])
         doc = document(state, key)
+        if os.environ.get("FAKE_STALE_DOCUMENT"):
+            doc = state.setdefault("doc_cache", {}).setdefault(key, doc)
         save(state)
         return out(doc, opts)
     if cmd == ["environment", "clone"]:
@@ -215,6 +220,12 @@ def main(argv):
             fid = int(path.split("feature=")[1])
             fname = next(n for n, m in state["features"].items() if m["id"] == fid)
             return out({"results": [{"id": fs_id(state, key, fname, None), "feature_segment": None, "identity": None}]}, opts)
+        if not opts.get("-X") and path.startswith("api/v1/projects/1/tags/"):
+            return out({"count": len(state.get("tags", {})), "next": None,
+                        "results": [{"id": i, "label": label} for label, i in state.get("tags", {}).items()]}, opts)
+        if not opts.get("-X") and path.startswith("api/v1/projects/1/features/"):
+            return out({"count": len(state["features"]), "next": None,
+                        "results": [{"id": m["id"], "name": n, "tags": m.get("tags", [])} for n, m in state["features"].items()]}, opts)
         if opts.get("-X") == "PATCH" and "/featurestates/" in path:
             body = json.loads(sys.stdin.read())
             target = by_fs_id(state, int(path.rstrip("/").split("/")[-1]))
@@ -235,6 +246,15 @@ def main(argv):
             fs = env["features"][opts["--feature"]]
             return out([{"feature": opts["--feature"], "segment": {"name": o["segment"]}, "priority": p,
                          "enabled": o["enabled"], "value": o["value"]} for p, o in enumerate(fs["overrides"])], opts)
+        if rest[1] == "list":
+            return out([{"feature": n, "type": state["features"][n]["type"].lower(), "enabled": f["enabled"], "value": f["value"],
+                         "segment_overrides": len(f["overrides"])} for n, f in env["features"].items()], opts)
+        if rest[1] == "get" and fname in env["features"]:
+            f, meta = env["features"][fname], state["features"][fname]
+            return out({"feature": fname, "type": meta["type"].lower(), "enabled": f["enabled"], "value": f["value"],
+                        "segment_overrides": len(f["overrides"]),
+                        "variants": [{"id": o["id"], "key": o.get("key"), "value": o["value"],
+                                      "weight": f.get("weights", {}).get(o.get("key") or str(o["id"]), 0)} for o in meta.get("options", [])]}, opts)
         if fname not in env["features"]:
             die(f'feature "{fname}" not found')
         fs = env["features"][fname]
@@ -283,4 +303,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    # One call at a time: promote.py runs reads in parallel, and every call here rewrites the state file.
+    with open(STATE + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        main(sys.argv[1:])

@@ -1,0 +1,29 @@
+{
+ "scenario": "release",
+ "arm": "with",
+ "suffix": "-j1",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote checkout-v2, banner-text, max-items and pricing-layout from Staging-j1 to Production-j1. debug-panel must stay as it is in Production. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16833,
+  "cache_read": 177298,
+  "output": 1020,
+  "all_tokens": 195165,
+  "tool_result_bytes": 1336,
+  "span_seconds": 140
+ },
+ "final_messages": [
+  "Plan d472d3a9 promotes Staging-j1 to Production-j1 for 4 flags, 7 changes in all:\n\n```\nplan d472d3a9  Staging-j1 -> Production-j1  4 flags, 7 changes  run 20261127T142718Z-d472d3a9\n  checkout-v2        default off -> on\n  checkout-v2        + override beta-testers on\n  checkout-v2        reorder beta-testers > enterprise\n  banner-text        default value \"Welcome\" -> \"Welcome to the new checkout\"\n  banner-text        + override eu-customers on, value \"Willkommen\"\n  max-items          default value 10 -> 25\n  pricing-layout     default weights annual 0 -> 50\nnot copied: debug-panel (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-j1: config PASS | test users 5 x 5 flags: 0 unexpected | rollback PASS\nAPPROVAL REQUIRED: token d472d3a9 for 7 changes to Production-j1. STOP: show the human the plan; after they approve this token, run: python3 /tmp/bench-release-with-4h2ws4br/.claude/skills/flagsmith-promote/scripts/promote.py apply --approve d472d3a9\n```\n\nDo you approve token `d472d3a9`? Nothing in Production has been changed yet, and debug-panel is left as it is.",
+  "Applied 7 changes to Production-j1 for checkout-v2, banner-text, max-items and pricing-layout. debug-panel was not touched.\nVerification: config matches the plan (PASS), and the test users resolve like Staging-j1 (PASS).\nRecord: `.flagsmith-promote/20261127T142718Z-d472d3a9/record.md`\nUndo: `python3 /tmp/bench-release-with-4h2ws4br/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve d472d3a9`"
+ ],
+ "workdir": "/tmp/bench-release-with-4h2ws4br"
+}

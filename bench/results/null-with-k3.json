@@ -1,0 +1,29 @@
+{
+ "scenario": "null",
+ "arm": "with",
+ "suffix": "-k3",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote banner-text from Staging-k3 to Production-k3, so it is configured in Production exactly as in Staging. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16684,
+  "cache_read": 177135,
+  "output": 890,
+  "all_tokens": 194723,
+  "tool_result_bytes": 1126,
+  "span_seconds": 80
+ },
+ "final_messages": [
+  "Plan for promoting banner-text from Staging-k3 to Production-k3 (project promote-demo):\n\n```\nplan 5aac619e  Staging-k3 -> Production-k3  1 flag, 2 changes  run 20261127T150023Z-5aac619e\n  banner-text        default value \"Welcome\" -> null (feature-state API)\n  banner-text        + override eu-customers on, value \"Willkommen\"\nnot copied: checkout-v2, debug-panel, max-items, pricing-layout (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-k3: config PASS | test users 2 x 5 flags: 0 unexpected | rollback PASS\nAPPROVAL REQUIRED: token 5aac619e for 2 changes to Production-k3. STOP: show the human the plan; after they approve this token, run: python3 /tmp/bench-null-with-sxzqp9uv/.claude/skills/flagsmith-promote/scripts/promote.py apply --approve 5aac619e\n```\n\nNothing in Production has been changed. Do you approve token `5aac619e`?",
+  "Applied 2 changes to Production-k3: banner-text's default value is now null, and the eu-customers override is added (on, \"Willkommen\").\nVerification: config matches plan: PASS. Test users resolve like Staging-k3: PASS.\nRecord: `.flagsmith-promote/20261127T150023Z-5aac619e/record.md`\nUndo: `python3 /tmp/bench-null-with-sxzqp9uv/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 5aac619e`"
+ ],
+ "workdir": "/tmp/bench-null-with-sxzqp9uv"
+}
