@@ -8,7 +8,7 @@ several independent copies (self-hosted open source allows one project per org).
 
 Staging carries a release (checkout-v2 for beta testers, new banner copy with a
 German override for EU customers, a higher item limit, a 50/50 pricing test).
-Production still runs the old config, plus one Production-only safety override.
+Production still runs the old config; both environments hold enterprise customers back from the new checkout.
 debug-panel is on in Staging and must never reach Production.
 Needs an authenticated `flagsmith` CLI (or $FLAGSMITH_BIN) with org access.
 """

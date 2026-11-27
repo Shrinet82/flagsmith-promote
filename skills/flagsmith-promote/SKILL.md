@@ -1,44 +1,42 @@
 ---
 name: flagsmith-promote
-description: Use when feature flag settings need to move between Flagsmith environments, such as promoting Staging to Production, releasing tested flags, syncing or copying environments, or fixing configuration drift, especially when the target is production.
+description: Promotes Flagsmith flag state (on/off, values, variant weights, segment overrides and their priority order) from one environment to another with the Flagsmith CLI, rehearsing every change on a throwaway clone and writing only after a human approves. Use when flags need to move between environments, such as promoting Staging to Production, releasing tested flags, syncing or copying environments, or fixing configuration drift, especially when the target is production.
 license: MIT
-compatibility: Needs the Flagsmith CLI v2 (`flagsmith`) authenticated for the project, Python 3.9+, and Flagsmith 2.263.0+ for flag writes.
+compatibility: Needs the Flagsmith CLI v2 (`flagsmith` on PATH or FLAGSMITH_BIN) authenticated with an organisation API key or `flagsmith login`, Python 3.9+, and Flagsmith 2.263.0+ for flag writes.
 metadata:
   author: Shrinet82
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Flagsmith promote
 
-Moves flag state (on/off, value, variant weights, segment overrides and their priority order) from a source environment to a target. Features and segments belong to the project, so only environment state moves. Every production write is rehearsed on a clone first and needs a human-approved token.
+Goal: the selected flags in the target resolve exactly as they do in the source; nothing else in the target moves.
 
-`scripts/promote.py` is in this skill's folder; run it with the user's repo as the working directory (runs are saved under `.flagsmith-promote/`). Run each command as shown and read only its stdout: it is already short.
+`promote` below means `python3 <this skill's folder>/scripts/promote.py` (`python` on Windows), run from the user's working directory; runs are saved under `.flagsmith-promote/` there. Each step prints a few lines; the last says what is next. Don't read the script: `promote <step> --help` lists the options.
 
-## Job
+## Inputs (ask once for anything missing)
 
-1. **Plan** (read-only): `python scripts/promote.py plan -p <project> --from <source> --to <target> --features <a,b,...|all> [--exclude x,y]`
-   Use the features the user named. With none named, run `--features all` and ask which of the listed changes to ship. Done when the plan lists only changes the user wants.
-2. **Rehearse** (writes to a throwaway clone only): `python scripts/promote.py rehearse`
-   Done when it prints `APPROVAL REQUIRED`. Any FAIL or REFUSED: stop and report it; never work around it.
-3. **STOP.** Show the user the plan lines, the rehearsal result and the token. Wait for them to approve that token in their own words.
-4. **Apply**: `python scripts/promote.py apply --approve <token>`. Done when it prints `production matches plan: PASS` and the probe check passes.
-5. **Report**: the changes, the verification lines, the path of `record.md`, and the rollback command.
+The project, the source and target environment names, and which flags to promote. If the user names no flags, plan with `--features all` and ask which of the listed changes to ship.
 
-If apply fails part-way or the user wants to undo: `python scripts/promote.py rollback --approve <token>`, then confirm `restored: PASS`.
+## Workflow
 
-## Rules
+1. Plan (read-only): `promote plan -p <project> --from <source> --to <target> --features <a,b|all> [--exclude <x,y>]`. Done when every listed change is one the user wants; re-plan with `--features` or `--exclude` until it is.
+2. Rehearse: `promote rehearse`. It writes only to a throwaway clone of the target, checks test users built from the segment rules, undoes the change and deletes the clone. It takes about a minute. Never skip it.
+3. Approval gate: show the human the plan lines and the `APPROVAL REQUIRED` block verbatim, then stop and wait. Continue only after they approve that token in their own words.
+4. Apply: `promote apply --approve <token>`. It re-checks the target, writes, verifies the config and the test users, and writes `record.md`.
+5. Reply in at most 6 lines: what changed, the verification lines, the record path, the rollback command.
 
-- The approval token comes from the user, never from the plan output alone.
-- Writes go through `promote.py` only. Raw `flagsmith ... --yes` writes skip the drift check and the snapshot.
-- REFUSED (exit 3) means a safety check fired: target drift, wrong token, no passing rehearsal, or a target that requires change requests. Report it; re-plan only if the user asks.
-- Leftover clones (named `promote-rehearsal-*`): `python scripts/promote.py cleanup -p <project>`.
+To undo: `promote rollback --approve <token>`. If the flags changed after the apply, it refuses; add `--force` only if the human says so.
+
+## Safety rules
+
+- Never write to Flagsmith yourself (`flag update`, `delete`, `reorder`, `--yes`, `flagsmith api` with a method). Every write goes through `promote apply` or `promote rollback` with the token the human approved.
+- `REFUSED` (exit 3) means a safety check fired: wrong token, no passing rehearsal, the target changed since the plan, or the target needs change requests. Report the line and stop; never work around it.
+- On `FAILED`, show the output. If apply stopped part-way, its output gives the rollback command; run it only after the human approves.
+- Leftover clones are named `promote-rehearsal-*`: `promote cleanup -p <project> --dry-run` lists them, and without `--dry-run` it deletes those older than 30 minutes.
 
 ## Gotchas
 
-- Self-hosted: the key goes in `FLAGSMITH_API_KEY_<host>` (for `http://localhost:8000` it is `FLAGSMITH_API_KEY_localhost_8000`), and `FLAGSMITH_SDK_API_URL` is the host root (`http://localhost:8000`), because the CLI appends `/api/v1`.
-- No browser login in a headless shell: the keychain is missing, so use a key in the environment instead.
-- Identity overrides are never copied: they belong to users, not releases. The plan reports how many it left alone.
-- A segment's rules are shared by every environment, so promotion never edits segments.
-- The CLI cannot set a value back to null. The plan warns and leaves the target's value.
-- Multivariate buckets hash per environment, so checks on those flags compare on/off only.
-- Environments that need change requests are refused: the CLI cannot open one. Point the user to the dashboard.
+- Self-hosted Flagsmith: the key goes in `FLAGSMITH_API_KEY_<host>` (for `http://localhost:8000`: `FLAGSMITH_API_KEY_localhost_8000`), and `FLAGSMITH_SDK_API_URL` is the host root, since the CLI appends `/api/v1`. A headless shell has no keychain, so `flagsmith login` fails there: use a key.
+- Not copied: identity overrides (they belong to users; the plan counts them), segment rules (shared by every environment), environment settings.
+- A segment override can't be set to null through the CLI, and a new one takes the flag's default value. The plan warns when that changes the result.

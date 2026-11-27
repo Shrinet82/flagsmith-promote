@@ -20,7 +20,7 @@ def transcript(workdir, session_id):
 
 
 def usage(path):
-    calls, tools, stamps = {}, 0, []
+    calls, tools, stamps, returned = {}, 0, [], {"bytes": 0}
     for line in path.read_text().splitlines():
         try:
             row = json.loads(line)
@@ -29,6 +29,11 @@ def usage(path):
         if row.get("timestamp") and row.get("type") in ("user", "assistant"):
             stamps.append(row["timestamp"])
         msg = row.get("message") or {}
+        if row.get("type") == "user" and isinstance(msg.get("content"), list):
+            for c in msg["content"]:
+                if isinstance(c, dict) and c.get("type") == "tool_result":
+                    body = c.get("content")
+                    returned["bytes"] += len(body if isinstance(body, str) else json.dumps(body))
         if row.get("type") != "assistant" or not msg.get("usage"):
             continue
         calls[msg.get("id") or len(calls)] = msg["usage"]
@@ -40,10 +45,10 @@ def usage(path):
         total["cache_read"] += u.get("cache_read_input_tokens", 0)
         total["output"] += u.get("output_tokens", 0)
     total["all_tokens"] = total["input_uncached"] + total["cache_write"] + total["cache_read"] + total["output"]
-    if stamps:  # agent time across both turns, excluding the wait for the human between them
+    total["tool_result_bytes"] = returned["bytes"]  # what tools handed back to the model
+    if stamps:  # first to last message, both turns; the harness sends the approval at once, so no human wait
         ts = sorted(datetime.fromisoformat(s.replace("Z", "+00:00")) for s in stamps)
-        gaps = [(b - a).total_seconds() for a, b in zip(ts, ts[1:])]
-        total["agent_seconds"] = round(sum(gaps) - max(gaps, default=0))
+        total["span_seconds"] = round((ts[-1] - ts[0]).total_seconds())
     return total
 
 

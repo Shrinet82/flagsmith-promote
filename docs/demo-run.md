@@ -1,12 +1,15 @@
 # Real run: self-hosted Flagsmith, CLI v2.0.0
 
-Verbatim output from `demo/seed.py` followed by a full promotion, run on an AWS t4g.large (Ubuntu 24.04, ARM) with Flagsmith's official `docker-compose.yml` and the official Flagsmith CLI v2.0.0 release binary (checksum verified).
+Verbatim terminal output on an AWS t4g.large (Ubuntu 24.04, ARM), running Flagsmith's official `docker-compose.yml` and the official Flagsmith CLI v2.0.0 release binary (checksum verified). `promote` stands for `python3 skills/flagsmith-promote/scripts/promote.py`.
 
-The first plan uses `--features all` and shows that `debug-panel` would be promoted too; the second excludes it, which is the one that gets rehearsed and applied.
+The run seeds a release, plans it with `--features all` (which would also ship `debug-panel`), re-plans without it, rehearses, refuses a wrong token, applies, then rolls back.
 
 ```
-$ promote.py plan -p promote-demo --from Staging --to Production --features all
-plan f4164d36  Staging -> Production  5 features, 8 changes  run 20261127T063341Z-f4164d36
+$ python3 demo/seed.py --suffix=-demo
+{"project": "promote-demo", "environments": {"Staging-demo": "VDWqxxsAYmcYXePfJnbzfe", "Production-demo": "GnjrCSey4VSdsmhNN8tpop"}}
+
+$ promote plan --from Staging-demo --to Production-demo --features all
+plan 059ea2be  Staging-demo -> Production-demo  5 flags, 8 changes  run 20261127T080310Z-059ea2be
   checkout-v2        default off -> on
   checkout-v2        + override beta-testers on
   checkout-v2        reorder beta-testers > enterprise
@@ -15,10 +18,11 @@ plan f4164d36  Staging -> Production  5 features, 8 changes  run 20261127T063341
   max-items          default value 10 -> 25
   pricing-layout     default weights annual 0 -> 50
   debug-panel        default off -> on
-next: rehearse  [5 CLI calls, 4s]
+not copied: segment rules; environment settings
+next: rehearse  [5 CLI calls, 5s, ~152 tokens of output]
 
-$ promote.py plan -p promote-demo --from Staging --to Production --features all --exclude debug-panel
-plan cd25a59e  Staging -> Production  4 features, 7 changes  run 20261127T063344Z-cd25a59e
+$ promote plan --from Staging-demo --to Production-demo --features all --exclude debug-panel
+plan 6899516f  Staging-demo -> Production-demo  4 flags, 7 changes  run 20261127T080315Z-6899516f
   checkout-v2        default off -> on
   checkout-v2        + override beta-testers on
   checkout-v2        reorder beta-testers > enterprise
@@ -26,43 +30,51 @@ plan cd25a59e  Staging -> Production  4 features, 7 changes  run 20261127T063344
   banner-text        + override eu-customers on, value "Willkommen"
   max-items          default value 10 -> 25
   pricing-layout     default weights annual 0 -> 50
-not selected: debug-panel (also differ, left alone)
-next: rehearse  [5 CLI calls, 4s]
+not copied: debug-panel (differ, not selected); segment rules; environment settings
+next: rehearse  [5 CLI calls, 5s, ~151 tokens of output]
 
-$ promote.py rehearse
-rehearse cd25a59e on clone promote-rehearsal-cd25a59e-1795761225 of Production
-  apply 7/7 ok | config matches plan: PASS
-  probes 5 users x 5 flags: 0 unexpected
-  rollback 6/6 ok | clone back to snapshot: PASS
+$ promote rehearse
+rehearse 6899516f on promote-rehearsal-6899516f-1795766596, a clone of Production-demo
+  apply 7 changes | config matches plan: PASS
+  test users 5 x 5 flags: 0 unexpected
+  rollback 6 changes | clone back to snapshot: PASS
   clone deleted
-APPROVAL REQUIRED: write 7 changes (banner-text, checkout-v2, max-items, pricing-layout) to Production
-  apply:    python skills/flagsmith-promote/scripts/promote.py apply --run 20261127T063344Z-cd25a59e --approve cd25a59e
-  rollback: python skills/flagsmith-promote/scripts/promote.py rollback --run 20261127T063344Z-cd25a59e --approve cd25a59e
-STOP: show the plan and this block to the human. Run apply only after they approve this token.
-[33 CLI calls, 61s]
+APPROVAL REQUIRED: 7 changes to Production-demo (banner-text, checkout-v2, max-items, pricing-layout)
+  apply:    python3 skills/flagsmith-promote/scripts/promote.py apply --run 20261127T080315Z-6899516f --approve 6899516f
+  rollback: python3 skills/flagsmith-promote/scripts/promote.py rollback --run 20261127T080315Z-6899516f --approve 6899516f
+STOP: show the human the plan and this block. Apply only after they approve this token themselves.
+[34 CLI calls, 29s, ~181 tokens of output]
 
-$ promote.py apply --approve cd25a59e
-applied 7/7 changes to Production
-  production matches plan: PASS
-  probes 5 users resolve like Staging: PASS
-  record: .flagsmith-promote/20261127T063344Z-cd25a59e/record.md
-[19 CLI calls, 39s]
+$ promote apply --approve 00000000
+REFUSED: the approval token does not match this plan
+
+$ promote apply --approve 6899516f
+applied 7 changes to Production-demo
+  config matches plan: PASS
+  test users resolve like Staging-demo: PASS
+  record: .flagsmith-promote/20261127T080315Z-6899516f/record.md
+[20 CLI calls, 16s, ~53 tokens of output]
+
+$ promote rollback --approve 6899516f
+rollback 6899516f: 6 changes to Production-demo | restored: PASS
+[8 CLI calls, 14s, ~26 tokens of output]
 
 ```
 
-## The record `apply` wrote
+## The record `apply` wrote (with the rollback appended)
 
-## Promotion cd25a59e: Staging -> Production
+## Promotion 6899516f: Staging-demo -> Production-demo (APPLIED)
 
-- When: 2026-11-27 06:35Z
+- When: 2026-11-27 08:04Z
 - Project: promote-demo
-- Features: banner-text, checkout-v2, max-items, pricing-layout
-- Rehearsal: clone `promote-rehearsal-cd25a59e-1795761225`, config PASS, 0 unexpected probe results, rollback PASS
-- Applied: 7/7 changes; verification PASS
+- Flags: banner-text, checkout-v2, max-items, pricing-layout
+- Rehearsal: clone `promote-rehearsal-6899516f-1795766596`, config PASS, 0 unexpected test-user results, rollback PASS
+- Applied: 7/7 changes
+- Verification: PASS
 
 ### Changes
 
-| Feature | Change | CLI |
+| Flag | Change | How |
 |---|---|---|
 | checkout-v2 | default off -> on | `flagsmith flag update checkout-v2 --enable` |
 | checkout-v2 | + override beta-testers on | `flagsmith flag update checkout-v2 --segment beta-testers --enable` |
@@ -74,5 +86,9 @@ applied 7/7 changes to Production
 
 ### Rollback
 
-`python promote.py rollback --run 20261127T063344Z-cd25a59e --approve cd25a59e` restores the target to
+`python3 skills/flagsmith-promote/scripts/promote.py rollback --run 20261127T080315Z-6899516f --approve 6899516f` restores the target to
 `target-snapshot.json` (raw document: `target-snapshot-document.json`).
+
+### Rolled back 2026-11-27 08:04Z
+
+6 changes; restored: PASS
