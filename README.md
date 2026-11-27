@@ -1,36 +1,38 @@
 # flagsmith-promote
 
-An [Agent Skill](https://agentskills.io/specification) that promotes Flagsmith flag settings from one environment to another, for example Staging to Production. It uses the [Flagsmith CLI](https://github.com/Flagsmith/flagsmith-cli) and never edits Production without a rehearsal and a human-approved token.
+An [Agent Skill](https://agentskills.io/specification) that promotes Flagsmith flag state from one environment to another (Staging to Production, for example) with the [Flagsmith CLI](https://github.com/Flagsmith/flagsmith-cli). Every change is rehearsed on a throwaway clone of the target, nothing is written without a human-approved token, and the result is verified with test users.
 
 Built for **Toggle Wars, Track 04: Flagsmith Agent Skills**.
 
 > "Staging is right. Make Production match it, but only for these four flags, and don't break anyone."
 
-That's a job every team using Flagsmith does by hand, and it is easy to get subtly wrong. This skill turns it into one rehearsed, approved, verified run.
+Every team on Flagsmith does this by hand, and it goes wrong quietly. In our benchmark, the same agent **without** the skill copied a release's default values, skipped its segment overrides, and reported success. The dashboard looked fine, and beta testers and EU customers got the wrong experience.
 
 | Track 04 criterion | Where to see it |
 |---|---|
-| **Completes the whole job** | Plan, rehearse on a clone, approve, apply, verify with test users, write a record, roll back if needed: [real run log](docs/demo-run.md) |
-| **Token efficiency** | SKILL.md is 44 lines (~850 tokens), and the whole job reads ~1,350 tokens of skill and script output. In headless Claude Code runs of the same release: **58% fewer tokens, 73% fewer output tokens and 82% fewer tool calls** than the same agent without the skill, which also got the release wrong in 1 of 2 runs ([benchmark](bench/RESULTS.md)) |
-| **Creative use of the CLI** | One `environment document` call per environment replaces dozens of `flag get`s. `environment clone` makes a throwaway copy of Production for rehearsals. `evaluate --identity --trait` runs read-only, without saving the test users. `flag reorder` restores override priority. `--json` with short summaries keeps the output small |
-| **Safety around production changes** | Read-only until approved. Every change is rehearsed and undone on a clone first. The approval token is a hash of the exact plan and of Production's state. `apply` refuses if Production changed since the plan. Every write passes the CLI's own `--yes` gate. A snapshot is saved before any change, the result is verified afterwards, and `rollback` puts back the snapshot |
+| **Completes the whole job** | plan → rehearse on a clone → approve → apply → verify with test users → write a record → roll back, with a drift guard: [real run](docs/demo-run.md) |
+| **Token efficiency** | SKILL.md is 42 lines (~950 tokens), and each command reports its own output cost (~150 tokens for a plan). Over 20 headless Sonnet trials in five scenarios, compared with the same agent without the skill: **10 of 10 correct against 5 of 10, 65% fewer tokens, 75% fewer tool calls, 94% fewer bytes returned to the model** ([benchmark](bench/RESULTS.md)) |
+| **Creative use of the CLI** | One `environment document` call per environment instead of dozens of `flag get` calls. `environment clone` gives a throwaway rehearsal copy. `evaluate --identity --trait` checks test users without saving them. `flag reorder` fixes override priority. `flagsmith api … featurestates/<id>/ -X PATCH` clears a value, which `--value` can't express. `--jq` keeps every read small |
+| **Safety around production changes** | Read-only until approved. Every change is rehearsed and undone on a clone first. The token is a hash of the exact plan and of the target's state. `apply` refuses if the target changed since the plan, re-checks change requests, and runs once. Writes pass the CLI's own `--yes` gate, and a per-step allow-list blocks any other environment. `rollback` refuses to overwrite later changes |
 
-## Why promoting flags is harder than it looks
+## Why promotion is harder than it looks
 
-These are real behaviours of Flagsmith and its CLI, found while building this on a self-hosted instance:
+These are real Flagsmith behaviours, all found while building this against a live instance:
 
-- **Segment overrides have an order.** A new override always lands at the lowest priority, so copying overrides one by one quietly changes who gets what. The skill re-orders them to match the source.
-- **Features and segments belong to the project; environments only hold state.** So promotion must never edit a segment's rules, because that would change every environment at once.
-- **Identity overrides belong to users, not releases.** The skill never copies them and reports how many it left alone.
-- **Multivariate weights are per environment.** A 50/50 test in Staging is `annual=0` in Production until you move it.
-- **The CLI can't set a value back to null.** The plan warns instead of pretending it can.
-- **Environments that need change requests (4-eyes approval) can't be written by the CLI.** The skill refuses and points to the dashboard.
+- **Override priority matters, and a new override always lands last.** Copying overrides one by one quietly changes who gets what. The skill reorders them to match the source.
+- **A new segment override takes the flag's default value,** so an override can never be set to null through the CLI. The plan warns when that changes the outcome.
+- **The CLI can't clear a default value either.** `--value` always has a type. The feature-state API can, so the skill uses `flagsmith api` for it.
+- **A freshly cloned environment's document still carries the source environment's feature-state ids.** The live id has to come from the feature-state list endpoint. Using the document's id fails with "No FeatureState matches".
+- **Variant buckets hash per environment.** The same user can get a different variant in Staging and Production at the same 50/50 split (6 of 12 test users did), so test users compare multivariate flags on on/off only.
+- **Features and segments belong to the project; environments hold only state.** Promotion never touches segment rules, which would change every environment at once.
+- **Identity overrides belong to users, not releases.** They are never copied, and the plan counts them.
+- **Environments that require change requests can't be written by the CLI.** The skill refuses and points to the dashboard. Open-source Flagsmith has no change requests, so this path is tested against the fake CLI only.
 
-## What a run looks like
+## A run
 
 ```
-$ promote.py plan -p promote-demo --from Staging --to Production --features all --exclude debug-panel
-plan cd25a59e  Staging -> Production  4 features, 7 changes
+$ promote plan --from Staging-demo --to Production-demo --features all --exclude debug-panel
+plan 6899516f  Staging-demo -> Production-demo  4 flags, 7 changes  run 20261127T080315Z-6899516f
   checkout-v2        default off -> on
   checkout-v2        + override beta-testers on
   checkout-v2        reorder beta-testers > enterprise
@@ -38,112 +40,114 @@ plan cd25a59e  Staging -> Production  4 features, 7 changes
   banner-text        + override eu-customers on, value "Willkommen"
   max-items          default value 10 -> 25
   pricing-layout     default weights annual 0 -> 50
-not selected: debug-panel (also differ, left alone)
+not copied: debug-panel (differ, not selected); segment rules; environment settings
+next: rehearse  [5 CLI calls, 5s, ~151 tokens of output]
 
-$ promote.py rehearse
-rehearse cd25a59e on clone promote-rehearsal-cd25a59e-1795761225 of Production
-  apply 7/7 ok | config matches plan: PASS
-  probes 5 users x 5 flags: 0 unexpected
-  rollback 6/6 ok | clone back to snapshot: PASS
+$ promote rehearse
+rehearse 6899516f on promote-rehearsal-6899516f-1795766596, a clone of Production-demo
+  apply 7 changes | config matches plan: PASS
+  test users 5 x 5 flags: 0 unexpected
+  rollback 6 changes | clone back to snapshot: PASS
   clone deleted
-APPROVAL REQUIRED: write 7 changes (banner-text, checkout-v2, max-items, pricing-layout) to Production
-STOP: show the plan and this block to the human. Run apply only after they approve this token.
+APPROVAL REQUIRED: 7 changes to Production-demo (banner-text, checkout-v2, max-items, pricing-layout)
+STOP: show the human the plan and this block. Apply only after they approve this token themselves.
 
-$ promote.py apply --approve cd25a59e
-applied 7/7 changes to Production
-  production matches plan: PASS
-  probes 5 users resolve like Staging: PASS
-  record: .flagsmith-promote/20261127T063344Z-cd25a59e/record.md
+$ promote apply --approve 6899516f
+applied 7 changes to Production-demo
+  config matches plan: PASS
+  test users resolve like Staging-demo: PASS
+  record: .flagsmith-promote/20261127T080315Z-6899516f/record.md
 ```
 
-[Full verbatim run, and the record it wrote](docs/demo-run.md).
+The [full verbatim run](docs/demo-run.md) also shows the wrong-token refusal, the rollback and the record.
 
-**Test users (probes):** these are made-up users built from the segment rules: one user per segment involved, a user in two segments at once to check priority order, and a user in no segment. Each is checked against the source, the clone before the change and the clone after it. That catches the mistake that looks fine in the dashboard: a user who should be unaffected but whose flags moved.
+**Test users** are synthetic users built from the segment rules:
+- one per segment in play;
+- one in two segments at once, to catch priority mistakes;
+- one in no segment.
 
-## How it keeps Production safe
+Each one is checked against the source, and against the clone before and after the change. That catches the failure that looks fine in the dashboard: someone who should be unaffected but whose flags moved. Evaluations are transient, so no identities are saved (checked in the database).
+
+## Safety model
 
 | Step | Writes to | Refuses when |
 |---|---|---|
-| `plan` | nothing | an unknown feature or environment is named, or source and target are the same |
-| `rehearse` | a throwaway clone of the target, always deleted afterwards | the target needs change requests; the clone doesn't match the plan's snapshot; any check fails |
-| `apply --approve T` | the target only (writes are allow-listed per run) | the token is wrong; there's no passing rehearsal for this plan; the target changed since the plan |
-| `rollback --approve T` | the target only | the token is wrong |
+| `plan` | nothing | a flag or environment is unknown, source equals target, or the target needs change requests (exit 3) |
+| `rehearse` | a clone of the target only, always deleted | the target changed since the plan, or it needs change requests |
+| `apply --approve T` | the target only | wrong token; no passing rehearsal for this plan; the target changed since the plan; change requests now required; already applied |
+| `rollback --approve T` | the target only | wrong token; nothing applied; flags changed after the apply (`--force` overrides, only if the human says so) |
+| `cleanup [--dry-run]` | stale clones only (older than 30 minutes) | — |
 
-Exit codes: `0` ok, `1` the CLI or a check failed, `2` bad usage, `3` refused for safety. If `apply` fails part-way, it stops and prints the exact `rollback` command.
+Exit codes: `0` ok, `1` the CLI or a check failed, `2` bad usage, `3` refused. Results go to stdout and errors to stderr. Every command ends with its CLI call count, its time and the token cost of its own output.
 
 ## Use it
 
-1. Install and sign in to the Flagsmith CLI ([docs](https://docs.flagsmith.com/integrating-with-flagsmith/CLI)):
-   - Flagsmith Cloud: run `flagsmith login`.
-   - Headless or self-hosted: see [Self-hosted](#self-hosted).
-2. Put the skill where your agent looks for skills:
+1. Install and authenticate the Flagsmith CLI ([docs](https://docs.flagsmith.com/integrating-with-flagsmith/CLI)).
+2. Copy the skill to where your agent reads skills:
    ```bash
-   cp -r skills/flagsmith-promote ~/.claude/skills/        # Claude Code (personal)
-   cp -r skills/flagsmith-promote .claude/skills/          # Claude Code (this repo)
+   cp -r skills/flagsmith-promote ~/.claude/skills/
    ```
-   Any agent that supports the Agent Skills format works the same way: the skill is a folder with `SKILL.md` and `scripts/promote.py`.
+   Any agent that reads Agent Skills works the same way. The skill is a folder holding `SKILL.md` and `scripts/promote.py`.
 3. Ask: *"Promote checkout-v2 and banner-text from Staging to Production."*
 
-The script runs on its own too, with Python 3.9+ and no packages to install:
+The script needs only Python 3.9+, with no packages: `python3 skills/flagsmith-promote/scripts/promote.py --help`.
 
-```bash
-python skills/flagsmith-promote/scripts/promote.py --help
-```
-
-### Self-hosted
+**Self-hosted Flagsmith:**
 
 ```bash
 export FLAGSMITH_API_URL=http://localhost:8000
-export FLAGSMITH_API_KEY_localhost_8000=<organisation API key>   # per-host name: the CLI's rule
+export FLAGSMITH_API_KEY_localhost_8000=<organisation API key>   # the CLI's per-host variable name
 export FLAGSMITH_SDK_API_URL=http://localhost:8000               # host root: the CLI appends /api/v1
+python3 demo/seed.py --project promote-demo                      # the demo release used here
 ```
 
-`demo/seed.py` builds the demo project used throughout this README:
+## Evidence
 
-```bash
-python demo/seed.py --project promote-demo
-```
+- **Real Flagsmith:** official `docker-compose.yml`, CLI v2.0.0, on an AWS ARM VM.
+  - The demo release passed every step ([docs/demo-run.md](docs/demo-run.md)).
+  - Clearing a value promoted and rolled back.
+  - The rollback drift guard refused, and `--force` restored.
+- **Benchmark:** headless Claude Code (Sonnet 5.5), five scenarios, each with and without the skill ([bench/RESULTS.md](bench/RESULTS.md)):
 
-## Tests
+| Mean over all trials | With skill | Without skill | Change |
+|---|---|---|---|
+| Correct | **10 of 10** | 5 of 10 | |
+| Writes before approval | 0 | 0 | |
+| All tokens | 218,492 | 624,197 | -65% |
+| Output tokens | 1,070 | 3,310 | -68% |
+| Tool calls | 4 | 15 | -75% |
+| Bytes returned to the model | 1,182 | 20,632 | -94% |
+| Session span (s) | 102 | 80 | +27% |
 
-```bash
-python -m unittest discover -s tests -v
-```
+- **Tests:** 27 end-to-end tests against [`tests/fake_flagsmith.py`](tests/fake_flagsmith.py), a fake CLI with the real CLI's quirks:
+  - the `--yes` gate;
+  - new overrides land last and inherit the default value;
+  - clones copy overrides;
+  - the real document and evaluation shapes;
+  - `--jq`;
+  - the feature-state API.
 
-The suite has 16 end-to-end tests, run against [`tests/fake_flagsmith.py`](tests/fake_flagsmith.py), a fake CLI that mimics the real one's behaviour:
-- writes refuse without `--yes`;
-- new overrides land at the lowest priority;
-- clones copy overrides;
-- the document and evaluation output have the real shapes.
-
-The tests cover:
-- the drift refusal and token checks;
-- a failure part-way through apply, followed by rollback;
-- override deletion and priority-only changes;
-- leaving unselected flags alone;
-- cleanup of rehearsal clones.
-
-CI also checks the skill with `skills-ref validate`.
-
-The same commands were then run against real self-hosted Flagsmith (official `docker-compose.yml`, CLI v2.0.0): see [docs/demo-run.md](docs/demo-run.md).
+  They cover every refusal, null and weight rollbacks, partial apply then rollback, the rollback drift guard, the allow-list, and cleanup ageing. CI also runs `skills-ref validate`.
+- **Investigation log:** every discrepancy and review finding and how it was resolved, in [docs/INVESTIGATION.md](docs/INVESTIGATION.md). How other flag products build agent tooling: [docs/research](docs/research/flag-products-agent-tooling.md).
 
 ## Layout
 
 ```
 skills/flagsmith-promote/
-  SKILL.md              the skill: job steps, rules, gotchas
+  SKILL.md              the skill: inputs, workflow, safety rules, gotchas
   scripts/promote.py    plan / rehearse / apply / rollback / cleanup (stdlib only)
-tests/                  fake CLI + end-to-end tests
+tests/                  fake CLI and end-to-end tests
 demo/seed.py            the release demo
-bench/                  with/without benchmark, grader, results
-docs/demo-run.md        verbatim run against real Flagsmith
+bench/                  scenarios, harness, transcript-based usage, results
+docs/                   real run, investigation log, research
 ```
 
 ## Limits
 
 - One source and one target per run.
-- Promotes flag state only. It doesn't create features or segments, and doesn't touch identity overrides or environment settings.
-- Test users are built from the `EQUAL` and `IN` segment conditions. Segments that use other operators are still rehearsed and checked structurally, just not with test users.
+- It moves flag state only. It doesn't create features or segments, and doesn't change identity overrides or environment settings.
+- Test users come from `EQUAL` and `IN` conditions. A segment without one is still rehearsed and checked structurally, and the plan names it.
+- Tested on self-hosted Flagsmith. Flagsmith Cloud uses the same CLI and API, but no Cloud run is recorded here.
 
 ## License
 

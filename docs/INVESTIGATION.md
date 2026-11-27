@@ -100,3 +100,22 @@ New findings about Flagsmith, discovered while fixing:
 - **`minimum_change_request_approvals` can't be set on self-hosted open source** (the PATCH is accepted, and the value stays null).
 
 The benchmark was rebuilt to follow flagsmith-why's method: five scenarios (release, delete, null, drift, noop), counts of unapproved writes and of bytes returned to the model, and the full session span. See bench/RESULTS.md.
+
+## 7. Judge's verdict after the fixes (honest)
+
+| Criterion | Now | Evidence |
+|---|---|---|
+| Completes the whole job | yes, including drift, partial failure and rollback | demo-run.md; drift and noop scenarios |
+| Token efficiency | 65% fewer tokens, 75% fewer tool calls, 94% fewer bytes returned, over 20 trials | bench/RESULTS.md |
+| Creative CLI use | document, clone, transient evaluate, reorder, `flagsmith api` for nulls, `--jq` | README |
+| Safety | 10/10 correct against 5/10 without; refuses drift; the allow-list is enforced and tested | bench, 27 tests |
+| Mergeable | SKILL.md validates, 42 lines, stdlib only, MIT | CI |
+
+**What still stands between this and a clear #1:**
+1. **No demo video.** It is 25% of the general scorecard, and the top entries have one.
+2. **Not published yet.** The repo is local only.
+3. **No Flagsmith Cloud run** (needs the user's Cloud login).
+4. **The change-request path is tested on the fake CLI only**, because self-hosted open source has no change requests.
+5. **The LICENSE name is unconfirmed.**
+
+With 1 and 2 done, this is a strong #1 candidate: the only environment-promotion skill, a benchmark at least as rigorous as the best entry's, and failure modes in the baseline that a Flagsmith engineer will recognise.
