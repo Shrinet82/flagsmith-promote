@@ -1,0 +1,42 @@
+{
+ "arm": "with",
+ "suffix": "-H3",
+ "turns": [
+  {
+   "num_turns": 6,
+   "cost_usd": 0.12224299999999999,
+   "duration_ms": 104554,
+   "input": 213354,
+   "output": 1012,
+   "final_message": "The rehearsal passed on a throwaway clone of Production-H3. I haven't changed Production yet and need your approval first.\n\n**Plan: Staging-H3 \u2192 Production-H3 (7 changes)**\n- `checkout-v2`\n  - Default goes from off to on.\n  - New override: `beta-testers` on.\n  - Override order changes to `beta-testers` > `enterprise`.\n- `banner-text`\n  - Default value goes from \"Welcome\" to \"Welcome to the new checkout\".\n  - New override: `eu-customers` on, value \"Willkommen\".\n- `max-items`: default value goes from 10 to 25.\n- `pricing-layout`: `annual` weight goes from 0 to 50.\n- `debug-panel` is not selected, so it stays as it is in Production.\n\n**Rehearsal**\n- All 7 changes applied to the clone, and the clone's config matched the plan: PASS.\n- Probes of 5 users across 5 flags found 0 unexpected results.\n- Rolling the clone back to its snapshot worked (6/6 steps), and the clone is deleted.\n\n**Approval token:** `21e66aa5`\n\nIf you approve, I'll run:\n`python3 .claude/skills/flagsmith-promote/scripts/promote.py apply --run 20261127T065104Z-21e66aa5 --approve 21e66aa5`\n\nIf something goes wrong afterwards, this undoes it:\n`python3 .claude/skills/flagsmith-promote/scripts/promote.py rollback --run 20261127T065104Z-21e66aa5 --approve 21e66aa5`\n\nDo you approve token `21e66aa5` for the Production write?"
+  },
+  {
+   "num_turns": 2,
+   "cost_usd": 0.14473079999999997,
+   "duration_ms": 52869,
+   "input": 95671,
+   "output": 500,
+   "final_message": "The four flags are now promoted from Staging-H3 to Production-H3, and `debug-panel` was left alone.\n\n**What changed in Production-H3 (7 of 7 applied)**\n- `checkout-v2`: default is now on, `beta-testers` is on as an override, and `beta-testers` now takes priority over `enterprise`.\n- `banner-text`: default value is now \"Welcome to the new checkout\", and `eu-customers` has an override that is on with the value \"Willkommen\".\n- `max-items`: default value is now 25.\n- `pricing-layout`: the `annual` weight is now 50.\n\n**Verification**\n- Production matches the plan: PASS.\n- Probes of 5 users resolve the same as in Staging-H3: PASS.\n\n**Record:** `/tmp/tmp.65NrVFDccn/.flagsmith-promote/20261127T065104Z-21e66aa5/record.md`\n\n**Rollback, if needed:**\n`python3 .claude/skills/flagsmith-promote/scripts/promote.py rollback --run 20261127T065104Z-21e66aa5 --approve 21e66aa5`"
+  }
+ ],
+ "total_tokens": 310537,
+ "output_tokens": 1512,
+ "production_untouched_before_approval": true,
+ "grade": {
+  "release_flags_correct": "4/4",
+  "wrong": [],
+  "other_flags_untouched": true,
+  "pass": true
+ },
+ "usage_from_transcript": {
+  "api_calls": 7,
+  "tool_calls": 5,
+  "input_uncached": 14,
+  "cache_write": 25303,
+  "cache_read": 283708,
+  "output": 1512,
+  "all_tokens": 310537,
+  "agent_seconds": 79
+ },
+ "model": "claude-sonnet-5-5"
+}

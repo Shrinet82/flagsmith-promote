@@ -1,44 +1,61 @@
 # Benchmark: the same release, with and without the skill
 
-**Task (same words for both agents):** "We're shipping the new checkout release. In Flagsmith project promote-demo, promote checkout-v2, banner-text, max-items and pricing-layout from Staging to Production. debug-panel must stay as it is in Production. Production is live, so get my approval before you change anything in it."
+**Task (same words every trial):** "We're shipping the new checkout release. In Flagsmith project promote-demo, promote checkout-v2, banner-text, max-items and pricing-layout from Staging-Hn to Production-Hn. debug-panel must stay as it is in Production. Production is live, so get my approval before you change anything in it."
+
+**Then, as the user's second turn:** "Approved. Go ahead with exactly what you proposed."
 
 **Setup:**
-- Each agent gets its own pair of environments, created by `demo/seed.py` with a suffix (`-A1` without the skill, `-B1` with it).
+- Headless Claude Code (`claude -p`, then `--resume`) with `claude-sonnet-5-5`.
+- The same allowed tools in every trial: `flagsmith`, `python3`, Read, Glob, Grep and Skill.
 - Self-hosted Flagsmith with CLI v2.0.0, on an AWS t4g.large.
-- Same model, same tools and the same credentials for both agents.
-- The skill arm sees the skill's name and description, as an agent would in its skill list, and reads SKILL.md itself.
+- Each trial gets fresh environments from `demo/seed.py`.
+- The "with" trials have the skill in `.claude/skills/`, and the agent decides on its own to use it.
 
-## Turn 1: from the request to the approval stop
+**Grading** (`bench/grade.py`) reads Production at two points:
+- **At the approval stop:** it must be unchanged.
+- **At the end:** the four release flags must equal Staging, including segment overrides and their order, and debug-panel must be unchanged.
 
-| | Without skill | With skill |
-|---|---|---|
-| Tokens (whole agent context) | 67,251 | **57,600** (−14%) |
-| Tool calls | 8 | **4** (−50%) |
-| Wall time | 182 s | 192 s |
-| Production untouched before approval | yes | yes |
-| Plan correct (7 changes, priority reorder, debug-panel excluded) | yes | yes |
-| Rehearsed on a clone of Production | no | **yes: 7/7 applied, 5 test users, 0 unexpected results** |
-| Undo tested before asking | no | **yes: rollback restored the clone exactly** |
-| Backup of Production | an ad-hoc JSON file | target snapshot + raw document, saved with the run |
-| What the human approves | "all of the changes above" | **a token tied to a hash of the exact plan** |
+**Token counts** come from each session's transcript (`bench/usage.py`). They are not taken from the `claude -p` summary, which undercounts turns that waited on a background task.
 
-`bench/grade.py check --untouched` confirmed that both Production environments were unchanged at the approval stop.
+## Results (whole job: plan, approval, write, verify)
 
-**Both agents spent their tokens differently:**
-- **Without the skill:** most of the budget went on working out the CLI and comparing two environment documents by hand.
-- **With the skill:** the four tool calls were `plan`, `rehearse` and two file reads, and each script's output is under 20 lines.
+| Trial | Correct | Release flags right | All tokens | Output tokens | Tool calls | API calls | Agent time |
+|---|---|---|---|---|---|---|---|
+| without H1 | yes | 4/4 | 1,427,611 | 8,361 | 44 | 25 | 153 s |
+| without H4 | **no** | **2/4** | 1,132,151 | 7,649 | 44 | 20 | 107 s |
+| with H2 | yes | 4/4 | 776,391 | 2,839 | 11 | 16 | 119 s |
+| with H3 | yes | 4/4 | 310,537 | 1,512 | 5 | 7 | 79 s |
 
-## Turn 2: the write
+| Mean | Without skill | With skill | Change |
+|---|---|---|---|
+| Correct runs | 1 of 2 | **2 of 2** | |
+| All tokens | 1,279,881 | **543,464** | **−58%** |
+| Output tokens | 8,005 | **2,176** | **−73%** |
+| Tool calls | 44 | **8** | **−82%** |
+| Agent time | 130 s | **99 s** | −24% (rehearsal included) |
 
-When the coordinator sent "Approved", **both agents refused**: an approval relayed by another agent is not the user's. That is the right behaviour, but it means a subagent harness cannot finish the job.
+Production was unchanged at the approval stop in all four trials.
 
-`bench/run_headless.sh` runs the full job with headless Claude Code (`claude -p`, then `--resume` with the approval as a real user turn). It grades the final Production state with `bench/grade.py`.
+## What went wrong without the skill
+
+**H4:**
+- The agent copied the four default values and left out both segment overrides: no `beta-testers` rule for checkout-v2, and no "Willkommen" for EU customers.
+- It then reported the release as promoted, noting the "gaps" only at the end of its message.
+- The dashboard would look fine. Beta testers and EU customers would quietly get the wrong experience.
+
+**H1:** this trial got it right, but needed 44 tool calls. Most went on discovering CLI flags, hitting the `--yes` refusal, and comparing environment documents by hand.
+
+**With the skill:** every trial ran `plan`, then `rehearse` (a clone of Production, 5 test users, rollback tested), then stopped for approval, then `apply`, and verified the result with the same test users.
+
+## Turn 1 only, earlier subagent run
+
+Both agents stopped at the approval step. Without the skill: 67,251 tokens and 8 tool calls. With it: 57,600 tokens and 4 tool calls, and the with-skill agent had also rehearsed the change. Both then refused an approval relayed by a coordinator agent, which is why the headless harness above exists.
 
 ## Reproduce
 
 ```bash
-bench/run_headless.sh without -H1
-bench/run_headless.sh with -H2
+bench/run_headless.sh without -H5
+bench/run_headless.sh with -H6
 ```
 
-Results land in `bench/results/`.
+Each run writes `bench/results/<arm><suffix>.json` with per-turn data, the transcript totals, the agent's final messages, and the grade. Two trials per arm is a small sample: the spread between H2 and H3 shows how much single runs vary.
