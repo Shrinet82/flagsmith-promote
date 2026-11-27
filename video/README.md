@@ -1,6 +1,6 @@
 # Demo video
 
-A 2:43 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) and rendered on Remotion Lambda. Nothing in the terminal scenes was typed by hand: they replay recorded agent sessions.
+A 2:58 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) and rendered on Remotion Lambda. Nothing in the terminal scenes was typed by hand: they replay recorded agent sessions.
 
 | Scene | What it shows | Source |
 |---|---|---|
@@ -8,6 +8,7 @@ A 2:43 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) 
 | Flagsmith #542 | Flagsmith's own issue, open since 2021, asking for this job | github.com/Flagsmith/flagsmith/issues/542 and #7072 |
 | Why it's hard | override priority, null values, Cloud's cached environment document | found on self-hosted and Cloud Flagsmith |
 | Plan, rehearse, approve and apply | a real Claude Code session (Sonnet 5.5) on **Flagsmith Cloud**, releasing by tag | `public/capture/tag-cloud.json` |
+| In the dashboard | real Flagsmith Cloud dashboard screenshots of Production-demo before and after one apply, and checkout-v2's overrides in their new order. The promotion was rolled back afterwards | `public/dash/*.jpg`, captured in the browser while signed in to app.flagsmith.com |
 | Drift guard | a second Cloud session: a hotfix lands between the plan and the approval, and `apply` refuses | `public/capture/drift-cloud.json` |
 | Architecture | agent, SKILL.md, `promote.py`, the CLI commands it uses, the three environments | the skill's code |
 | Benchmark | 36 trials, six scenarios, with and without the skill | `src/bench.json`, made from `bench/results` |
@@ -28,7 +29,7 @@ A 2:43 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) 
    npx remotion lambda sites create src/index.ts --site-name=flagsmith-promote --region=us-east-1
    npx remotion lambda render flagsmith-promote Main out/flagsmith-promote.mp4 --region=us-east-1
    ```
-   The render used 96 Lambdas, took 27 s and cost about $0.05.
+   The render used 99 Lambdas, took 29 s and cost about $0.06.
 
 ## Credits
 

@@ -86,3 +86,10 @@ rollback 33a0b77d: 2 changes to Production-demo | restored: PASS
 Two headless Claude Code sessions (Sonnet 5.5) were recorded against the same pair for the demo video: `video/public/capture/tag-cloud.json` and `drift-cloud.json`.
 - **tag:** "promote every flag tagged release-42". The agent ran `plan --features tag:release-42`, stopped at the approval gate and, once approved, applied with config and test users PASS. Graded from live state: pass, nothing written before approval. It was rolled back afterwards.
 - **drift:** a hotfix (`max-items` → 99) landed in Production-demo between the plan and the approval. `apply` refused with nothing written, and the hotfix survived. `max-items` was then put back to 10.
+
+## The dashboard
+
+The video's dashboard scene uses three screenshots of the Flagsmith Cloud dashboard (`video/public/dash/`). They were taken around one more real promotion of the release (`tag:release-42`, plan `49a82db5`), which was then rolled back with `restored: PASS`:
+- Production-demo's flag list before;
+- the same list after the apply: checkout-v2 on with 2 segment overrides, banner-text with 1, debug-panel still off;
+- checkout-v2's Segment Overrides tab, with beta-testers (on) ahead of enterprise (off).

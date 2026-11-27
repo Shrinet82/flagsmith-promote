@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Img, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { Audio } from "@remotion/media";
 import { C, display, mono } from "./theme";
 import { Ground, Headline, Pop, Rise, SegProps, Tag, Toggle, VO_START, Window, Wire, along, cue, inOut, prog } from "./ui";
@@ -318,6 +318,59 @@ export const Apply: React.FC<SegProps> = ({ vo, text }) => {
         <Sfx at={cue(text, vo, "writes")} file="select_008.ogg" volume={0.3} />
         <Rise at={cue(text, vo, "undo") + 20} style={{ fontSize: 21, color: C.dim }}>apply: {calls} CLI calls, {secs} s</Rise>
       </Side>
+    </Ground>
+  );
+};
+
+/** A real dashboard screenshot (800x640, from the Flagsmith Cloud dashboard) at 0.8 scale, with rows to highlight. */
+const Shot: React.FC<{ src: string; x: number; label: string; at: number; out?: number; marks?: { y0: number; y1: number; at: number; color: string; x0?: number }[] }> =
+  ({ src, x, label, at, out, marks = [] }) => {
+    const f = useCurrentFrame();
+    const k = 0.8;
+    const o = prog(f, at, at + 14) * (out === undefined ? 1 : 1 - prog(f, out, out + 12));
+    return (
+      <div style={{ position: "absolute", left: x, top: 230, width: 800 * k, opacity: o, translate: `0 ${(1 - prog(f, at, at + 14)) * 20}px` }}>
+        <div style={{ fontFamily: mono, fontSize: 22, color: C.muted, marginBottom: 12, letterSpacing: "0.08em" }}>{label}</div>
+        <div style={{ position: "relative", width: 800 * k, height: 640 * k, borderRadius: 12, overflow: "hidden", border: `1px solid ${C.border}`, boxShadow: "0 24px 70px #000c" }}>
+          <Img src={staticFile(src)} style={{ width: 800 * k, height: 640 * k }} />
+          {marks.map((m, i) => (
+            <div key={i} style={{ position: "absolute", left: (m.x0 ?? 8) * k, right: 6, top: m.y0 * k, height: (m.y1 - m.y0) * k, borderRadius: 8,
+              border: `4px solid ${m.color}`, opacity: prog(f, m.at, m.at + 8) }} />
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+/* 06b · The same release in the Flagsmith Cloud dashboard: real screenshots, before and after. */
+export const Dash: React.FC<SegProps> = ({ vo, text }) => {
+  const on = cue(text, vo, "checkout-v2 is on");
+  const order = cue(text, vo, "beta-testers ahead");
+  const banner = cue(text, vo, "banner-text has");
+  const debug = cue(text, vo, "debug-panel");
+  const back = cue(text, vo, "One rollback");
+  const notes = [
+    ["checkout-v2: off → on, 1 → 2 overrides", on, C.green],
+    ["beta-testers now ahead of enterprise", order, C.green],
+    ["banner-text: + EU override", banner, C.green],
+    ["debug-panel: still off", debug, C.amber],
+  ] as const;
+  return (
+    <Ground>
+      <div style={{ position: "absolute", left: 120, top: 120 }}><Headline text="In the Flagsmith Cloud dashboard" at={2} size={58} /></div>
+      <Shot src="dash/before-list.jpg" x={120} label="PRODUCTION-DEMO · BEFORE" at={6} out={order - 12} />
+      <Shot src="dash/after-overrides.jpg" x={120} label="CHECKOUT-V2 · SEGMENT OVERRIDES · AFTER" at={order - 12}
+        marks={[{ y0: 365, y1: 507, at: order + 10, color: C.green }, { y0: 525, y1: 640, at: order + 16, color: C.dim }]} />
+      <Shot src="dash/after-list.jpg" x={800} label="PRODUCTION-DEMO · AFTER ONE APPLY" at={20}
+        marks={[{ y0: 228, y1: 296, at: on, color: C.green, x0: 300 }, { y0: 156, y1: 224, at: banner, color: C.green, x0: 300 },
+               { y0: 300, y1: 368, at: debug, color: C.amber, x0: 300 }]} />
+      <div style={{ position: "absolute", left: 1480, top: 270, width: 380, display: "flex", flexDirection: "column", gap: 22 }}>
+        {notes.map(([t, at, c]) => (
+          <Rise key={t} at={at} style={{ fontSize: 27, lineHeight: 1.3, borderLeft: `4px solid ${c}`, paddingLeft: 16 }}>{t}</Rise>
+        ))}
+        <Sfx at={back} file="select_008.ogg" volume={0.3} />
+        <Rise at={back} style={{ marginTop: 10 }}><Tag color={C.green} size={22}>rollback · restored: PASS</Tag></Rise>
+      </div>
     </Ground>
   );
 };
