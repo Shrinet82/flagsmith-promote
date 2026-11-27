@@ -1,0 +1,7 @@
+.flagsmith-promote/
+.claude/
+.tools/
+__pycache__/
+*.pyc
+*.env
+flagsmith.json

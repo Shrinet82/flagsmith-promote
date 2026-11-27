@@ -1,0 +1,244 @@
+"""End-to-end tests for promote.py against the fake CLI (no network, no Flagsmith)."""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROMOTE = ROOT / "skills" / "flagsmith-promote" / "scripts" / "promote.py"
+FAKE = Path(__file__).resolve().parent / "fake_flagsmith.py"
+
+BETA = [{"type": "ALL", "rules": [{"type": "ANY", "conditions": [{"property_": "beta", "operator": "EQUAL", "value": "true"}], "rules": []}], "conditions": []}]
+EU = [{"type": "ALL", "rules": [{"type": "ANY", "conditions": [{"property_": "country", "operator": "IN", "value": "DE,FR,ES"}], "rules": []}], "conditions": []}]
+
+
+def flag(enabled=False, value=None, weights=None, overrides=None):
+    return {"enabled": enabled, "value": value, "weights": weights or {}, "overrides": overrides or []}
+
+
+def ov(segment, enabled, value=None, weights=None):
+    return {"segment": segment, "enabled": enabled, "value": value, "weights": weights or {}}
+
+
+def seed():
+    return {
+        "project": "demo",
+        "segments": {"beta-testers": {"id": 1, "rules": BETA}, "eu-customers": {"id": 2, "rules": EU}},
+        "features": {
+            "checkout-v2": {"id": 1, "type": "STANDARD"},
+            "banner-text": {"id": 2, "type": "STANDARD"},
+            "max-items": {"id": 3, "type": "STANDARD"},
+            "pricing-layout": {"id": 4, "type": "MULTIVARIATE", "options": [{"id": 1, "key": "annual", "value": "annual-first"}]},
+            "debug-panel": {"id": 5, "type": "STANDARD"},
+        },
+        "environments": {
+            "stgkey": {"name": "Staging", "settings": {"minimum_change_request_approvals": None}, "features": {
+                "checkout-v2": flag(True, overrides=[ov("beta-testers", True), ov("eu-customers", False)]),
+                "banner-text": flag(True, "Welcome to v2"),
+                "max-items": flag(True, 25),
+                "pricing-layout": flag(True, "control", {"annual": 50}),
+                "debug-panel": flag(True),
+            }},
+            "prdkey": {"name": "Production", "settings": {"minimum_change_request_approvals": None}, "features": {
+                "checkout-v2": flag(False, overrides=[ov("eu-customers", False)]),
+                "banner-text": flag(True, "Welcome"),
+                "max-items": flag(True, 10),
+                "pricing-layout": flag(True, "control", {"annual": 0}),
+                "debug-panel": flag(False),
+            }},
+        },
+    }
+
+
+FEATURES = "checkout-v2,banner-text,max-items,pricing-layout"
+
+
+class PromoteTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.state = Path(self.dir.name) / "state.json"
+        self.write_state(seed())
+        bindir = Path(self.dir.name) / "bin"
+        bindir.mkdir()
+        shim = bindir / "flagsmith"
+        shim.write_text(f"#!/bin/sh\nexec {sys.executable} {FAKE} \"$@\"\n")
+        shim.chmod(0o755)
+        self.env = {**os.environ, "FAKE_FLAGSMITH_STATE": str(self.state), "FLAGSMITH_BIN": str(shim)}
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write_state(self, s):
+        self.state.write_text(json.dumps(s))
+
+    def read_state(self):
+        return json.loads(self.state.read_text())
+
+    def run_promote(self, *args, extra_env=None, ok=True):
+        p = subprocess.run([sys.executable, str(PROMOTE), *args], cwd=self.dir.name, capture_output=True, text=True,
+                           env={**self.env, **(extra_env or {})})
+        if ok:
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p
+
+    def plan(self, features=FEATURES):
+        p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", features)
+        return p, re.search(r"plan ([0-9a-f]{8})", p.stdout).group(1)
+
+    def prod(self):
+        return self.read_state()["environments"]["prdkey"]["features"]
+
+    # plan -------------------------------------------------------------------
+
+    def test_plan_lists_every_change_and_writes_nothing(self):
+        before = self.read_state()
+        p, _ = self.plan()
+        out = p.stdout
+        self.assertIn("checkout-v2", out)
+        self.assertIn("+ override beta-testers", out)
+        self.assertIn("reorder", out)
+        self.assertIn('"Welcome" -> "Welcome to v2"', out)
+        self.assertIn("10 -> 25", out)
+        self.assertIn("annual 0 -> 50", out)
+        self.assertIn("not selected: debug-panel", out)
+        self.assertEqual(self.read_state(), before)
+
+    def test_plan_output_stays_small(self):
+        p, _ = self.plan()
+        self.assertLessEqual(len(p.stdout.splitlines()), 20, p.stdout)
+
+    def test_plan_with_nothing_to_do(self):
+        p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", "debug-panel",
+                             "--exclude", "debug-panel")
+        self.assertIn("nothing to promote", p.stdout)
+
+    def test_plan_rejects_unknown_feature(self):
+        p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", "nope", ok=False)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("nope", p.stdout + p.stderr)
+
+    # rehearse ---------------------------------------------------------------
+
+    def test_rehearse_passes_on_a_clone_and_leaves_production_alone(self):
+        before = self.prod()
+        _, token = self.plan()
+        p = self.run_promote("rehearse")
+        self.assertIn("config matches plan: PASS", p.stdout)
+        self.assertIn("back to snapshot: PASS", p.stdout)
+        self.assertIn("APPROVAL REQUIRED", p.stdout)
+        self.assertIn(f"--approve {token}", p.stdout)
+        self.assertEqual(self.prod(), before)
+        names = [e["name"] for e in self.read_state()["environments"].values()]
+        self.assertEqual(sorted(names), ["Production", "Staging"], "rehearsal clone must be deleted")
+
+    def test_rehearse_checks_bystander_users(self):
+        self.plan()
+        p = self.run_promote("rehearse")
+        self.assertRegex(p.stdout, r"probes \d+ users")
+        self.assertIn("0 unexpected", p.stdout)
+
+    # apply guards -------------------------------------------------------------
+
+    def test_apply_refuses_without_rehearsal(self):
+        _, token = self.plan()
+        p = self.run_promote("apply", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("rehearse", p.stdout)
+
+    def test_apply_refuses_wrong_token(self):
+        self.plan()
+        self.run_promote("rehearse")
+        p = self.run_promote("apply", "--approve", "deadbeef", ok=False)
+        self.assertEqual(p.returncode, 3)
+
+    def test_apply_refuses_when_target_drifted(self):
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        s = self.read_state()
+        s["environments"]["prdkey"]["features"]["banner-text"]["value"] = "Hotfix"
+        self.write_state(s)
+        p = self.run_promote("apply", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("drift", p.stdout)
+        self.assertEqual(self.prod()["banner-text"]["value"], "Hotfix")
+
+    def test_apply_refuses_change_request_environment(self):
+        s = self.read_state()
+        s["environments"]["prdkey"]["settings"]["minimum_change_request_approvals"] = 1
+        self.write_state(s)
+        p, token = self.plan()
+        self.assertIn("change request", p.stdout)
+        p = self.run_promote("rehearse", ok=False)
+        self.assertEqual(p.returncode, 3)
+
+    # apply + rollback ---------------------------------------------------------
+
+    def test_apply_promotes_selected_flags_only(self):
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        p = self.run_promote("apply", "--approve", token)
+        self.assertIn("production matches plan: PASS", p.stdout)
+        prod, stg = self.prod(), self.read_state()["environments"]["stgkey"]["features"]
+        for f in FEATURES.split(","):
+            self.assertEqual(prod[f], stg[f], f)
+        self.assertFalse(prod["debug-panel"]["enabled"], "unselected flag must not move")
+        records = list(Path(self.dir.name).glob(".flagsmith-promote/*/record.md"))
+        self.assertEqual(len(records), 1)
+        self.assertIn("Rollback", records[0].read_text())
+
+    def test_rollback_restores_snapshot(self):
+        before = self.prod()
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        self.run_promote("apply", "--approve", token)
+        p = self.run_promote("rollback", "--approve", token)
+        self.assertIn("restored: PASS", p.stdout)
+        self.assertEqual(self.prod(), before)
+
+    def test_partial_apply_stops_and_rollback_recovers(self):
+        before = self.prod()
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        p = self.run_promote("apply", "--approve", token, extra_env={"FAKE_FAIL_ON": "max-items"}, ok=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertRegex(p.stdout, rf"rollback --run \S+ --approve {token}")
+        self.assertNotIn("Usage:", p.stdout, "CLI usage dumps must not reach the agent")
+        self.run_promote("rollback", "--approve", token)
+        self.assertEqual(self.prod(), before)
+
+    def test_override_deleted_when_missing_in_source(self):
+        s = self.read_state()
+        s["environments"]["stgkey"]["features"]["checkout-v2"]["overrides"] = [ov("beta-testers", True)]
+        self.write_state(s)
+        p, token = self.plan("checkout-v2")
+        self.assertIn("- override eu-customers", p.stdout)
+        self.run_promote("rehearse")
+        self.run_promote("apply", "--approve", token)
+        self.assertEqual([o["segment"] for o in self.prod()["checkout-v2"]["overrides"]], ["beta-testers"])
+
+    def test_priority_only_change_is_a_reorder(self):
+        s = self.read_state()
+        s["environments"]["prdkey"]["features"]["checkout-v2"]["overrides"] = [ov("eu-customers", False), ov("beta-testers", True)]
+        s["environments"]["prdkey"]["features"]["checkout-v2"]["enabled"] = True
+        self.write_state(s)
+        p, token = self.plan("checkout-v2")
+        self.assertIn("reorder", p.stdout)
+        self.run_promote("rehearse")
+        self.run_promote("apply", "--approve", token)
+        self.assertEqual([o["segment"] for o in self.prod()["checkout-v2"]["overrides"]], ["beta-testers", "eu-customers"])
+
+    def test_cleanup_deletes_only_rehearsal_clones(self):
+        s = self.read_state()
+        s["environments"]["leftover"] = {**s["environments"]["prdkey"], "name": "promote-rehearsal-old"}
+        self.write_state(s)
+        p = self.run_promote("cleanup", "-p", "demo")
+        self.assertIn("deleted 1", p.stdout)
+        self.assertEqual(sorted(e["name"] for e in self.read_state()["environments"].values()), ["Production", "Staging"])
+
+
+if __name__ == "__main__":
+    unittest.main()
