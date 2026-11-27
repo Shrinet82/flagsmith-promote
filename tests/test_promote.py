@@ -95,7 +95,7 @@ class PromoteTest(unittest.TestCase):
     # plan -------------------------------------------------------------------
 
     def test_plan_lists_every_change_and_writes_nothing(self):
-        before = self.read_state()
+        before = self.read_state()["environments"]
         p, _ = self.plan()
         out = p.stdout
         self.assertIn("checkout-v2", out)
@@ -104,8 +104,8 @@ class PromoteTest(unittest.TestCase):
         self.assertIn('"Welcome" -> "Welcome to v2"', out)
         self.assertIn("10 -> 25", out)
         self.assertIn("annual 0 -> 50", out)
-        self.assertIn("not selected: debug-panel", out)
-        self.assertEqual(self.read_state(), before)
+        self.assertIn("not copied: debug-panel (differ, not selected)", out)
+        self.assertEqual(self.read_state()["environments"], before)
 
     def test_plan_output_stays_small(self):
         p, _ = self.plan()
@@ -119,7 +119,7 @@ class PromoteTest(unittest.TestCase):
     def test_plan_rejects_unknown_feature(self):
         p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", "nope", ok=False)
         self.assertEqual(p.returncode, 2)
-        self.assertIn("nope", p.stdout + p.stderr)
+        self.assertIn("nope", p.stderr)
 
     # rehearse ---------------------------------------------------------------
 
@@ -128,7 +128,7 @@ class PromoteTest(unittest.TestCase):
         _, token = self.plan()
         p = self.run_promote("rehearse")
         self.assertIn("config matches plan: PASS", p.stdout)
-        self.assertIn("back to snapshot: PASS", p.stdout)
+        self.assertIn("clone back to snapshot: PASS", p.stdout)
         self.assertIn("APPROVAL REQUIRED", p.stdout)
         self.assertIn(f"--approve {token}", p.stdout)
         self.assertEqual(self.prod(), before)
@@ -138,7 +138,7 @@ class PromoteTest(unittest.TestCase):
     def test_rehearse_checks_bystander_users(self):
         self.plan()
         p = self.run_promote("rehearse")
-        self.assertRegex(p.stdout, r"probes \d+ users")
+        self.assertRegex(p.stdout, r"test users \d+ x")
         self.assertIn("0 unexpected", p.stdout)
 
     # apply guards -------------------------------------------------------------
@@ -147,7 +147,7 @@ class PromoteTest(unittest.TestCase):
         _, token = self.plan()
         p = self.run_promote("apply", "--approve", token, ok=False)
         self.assertEqual(p.returncode, 3)
-        self.assertIn("rehearse", p.stdout)
+        self.assertIn("rehearse", p.stderr)
 
     def test_apply_refuses_wrong_token(self):
         self.plan()
@@ -163,15 +163,16 @@ class PromoteTest(unittest.TestCase):
         self.write_state(s)
         p = self.run_promote("apply", "--approve", token, ok=False)
         self.assertEqual(p.returncode, 3)
-        self.assertIn("drift", p.stdout)
+        self.assertIn("changed since the plan", p.stderr)
         self.assertEqual(self.prod()["banner-text"]["value"], "Hotfix")
 
     def test_apply_refuses_change_request_environment(self):
         s = self.read_state()
         s["environments"]["prdkey"]["settings"]["minimum_change_request_approvals"] = 1
         self.write_state(s)
-        p, token = self.plan()
-        self.assertIn("change request", p.stdout)
+        p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", FEATURES, ok=False)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("change requests", p.stderr)
         p = self.run_promote("rehearse", ok=False)
         self.assertEqual(p.returncode, 3)
 
@@ -181,7 +182,7 @@ class PromoteTest(unittest.TestCase):
         _, token = self.plan()
         self.run_promote("rehearse")
         p = self.run_promote("apply", "--approve", token)
-        self.assertIn("production matches plan: PASS", p.stdout)
+        self.assertIn("config matches plan: PASS", p.stdout)
         prod, stg = self.prod(), self.read_state()["environments"]["stgkey"]["features"]
         for f in FEATURES.split(","):
             self.assertEqual(prod[f], stg[f], f)
@@ -205,8 +206,9 @@ class PromoteTest(unittest.TestCase):
         self.run_promote("rehearse")
         p = self.run_promote("apply", "--approve", token, extra_env={"FAKE_FAIL_ON": "max-items"}, ok=False)
         self.assertEqual(p.returncode, 1)
-        self.assertRegex(p.stdout, rf"rollback --run \S+ --approve {token}")
-        self.assertNotIn("Usage:", p.stdout, "CLI usage dumps must not reach the agent")
+        self.assertRegex(p.stdout, rf"python3 \S+ rollback --run \S+ --approve {token}")
+        self.assertNotIn("Usage:", p.stdout + p.stderr, "CLI usage dumps must not reach the agent")
+        self.assertIn("PARTIAL", next(Path(self.dir.name).glob(".flagsmith-promote/*/record.md")).read_text())
         self.run_promote("rollback", "--approve", token)
         self.assertEqual(self.prod(), before)
 
@@ -230,6 +232,109 @@ class PromoteTest(unittest.TestCase):
         self.run_promote("rehearse")
         self.run_promote("apply", "--approve", token)
         self.assertEqual([o["segment"] for o in self.prod()["checkout-v2"]["overrides"]], ["beta-testers", "eu-customers"])
+
+    def test_null_value_is_promoted_and_rolled_back(self):
+        s = self.read_state()
+        s["environments"]["stgkey"]["features"]["banner-text"]["value"] = None
+        self.write_state(s)
+        before = self.prod()
+        p, token = self.plan("banner-text")
+        self.assertIn("-> null (feature-state API)", p.stdout)
+        self.run_promote("rehearse")
+        self.run_promote("apply", "--approve", token)
+        self.assertIsNone(self.prod()["banner-text"]["value"])
+        self.run_promote("rollback", "--approve", token)
+        self.assertEqual(self.prod(), before)
+
+    def test_value_the_target_lacks_is_cleared_by_rollback(self):
+        s = self.read_state()
+        s["environments"]["prdkey"]["features"]["banner-text"]["value"] = None
+        self.write_state(s)
+        before = self.prod()
+        _, token = self.plan("banner-text")
+        p = self.run_promote("rehearse")
+        self.assertIn("clone back to snapshot: PASS", p.stdout)
+        self.run_promote("apply", "--approve", token)
+        self.run_promote("rollback", "--approve", token)
+        self.assertEqual(self.prod(), before)
+
+    def test_weights_the_target_never_had_are_rolled_back(self):
+        s = self.read_state()
+        s["environments"]["prdkey"]["features"]["pricing-layout"]["weights"] = {}
+        self.write_state(s)
+        _, token = self.plan("pricing-layout")
+        p = self.run_promote("rehearse")
+        self.assertIn("clone back to snapshot: PASS", p.stdout)
+        self.run_promote("apply", "--approve", token)
+        self.run_promote("rollback", "--approve", token)
+        self.assertEqual(self.prod()["pricing-layout"]["weights"].get("annual", 0), 0)
+
+    def test_rollback_refuses_to_overwrite_later_changes(self):
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        self.run_promote("apply", "--approve", token)
+        s = self.read_state()
+        s["environments"]["prdkey"]["features"]["max-items"]["value"] = 99
+        self.write_state(s)
+        p = self.run_promote("rollback", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("max-items", p.stderr)
+        self.assertEqual(self.prod()["max-items"]["value"], 99)
+        self.run_promote("rollback", "--approve", token, "--force")
+        self.assertEqual(self.prod()["max-items"]["value"], 10)
+
+    def test_rollback_refuses_when_nothing_was_applied(self):
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        p = self.run_promote("rollback", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+
+    def test_apply_rechecks_change_requests(self):
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        s = self.read_state()
+        s["environments"]["prdkey"]["settings"]["minimum_change_request_approvals"] = 2
+        self.write_state(s)
+        p = self.run_promote("apply", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+        self.assertEqual(self.prod()["max-items"]["value"], 10)
+
+    def test_apply_runs_once(self):
+        _, token = self.plan()
+        self.run_promote("rehearse")
+        self.run_promote("apply", "--approve", token)
+        p = self.run_promote("apply", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+
+    def test_segment_without_a_test_user_is_reported(self):
+        s = self.read_state()
+        s["segments"]["eu-customers"]["rules"][0]["rules"][0]["conditions"][0]["operator"] = "REGEX"
+        self.write_state(s)
+        p, _ = self.plan("checkout-v2")
+        self.assertIn("no test user for: eu-customers", p.stdout)
+
+    def test_output_reports_its_own_token_cost(self):
+        p, _ = self.plan()
+        self.assertRegex(p.stdout, r"~\d+ tokens of output")
+
+    def test_writer_refuses_environments_outside_its_step(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("promote", PROMOTE)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with self.assertRaises(mod.Refused):
+            mod.Writer("demo", {"clonekey"}).run("prdkey", [{"feature": "x", "cmd": ["flag", "update", "x"]}])
+
+    def test_cleanup_dry_run_and_fresh_clones(self):
+        s = self.read_state()
+        s["environments"]["fresh"] = {**s["environments"]["prdkey"], "name": f"promote-rehearsal-abc-{int(__import__('time').time())}"}
+        s["environments"]["old"] = {**s["environments"]["prdkey"], "name": "promote-rehearsal-abc-1000"}
+        self.write_state(s)
+        p = self.run_promote("cleanup", "-p", "demo", "--dry-run")
+        self.assertIn("would delete 1", p.stdout)
+        self.run_promote("cleanup", "-p", "demo")
+        names = sorted(e["name"] for e in self.read_state()["environments"].values())
+        self.assertEqual(len(names), 3, "the fresh clone may still be in use")
 
     def test_cleanup_deletes_only_rehearsal_clones(self):
         s = self.read_state()

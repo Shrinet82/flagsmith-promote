@@ -16,6 +16,7 @@ simulate a partial apply.
 import copy
 import json
 import os
+import subprocess
 import sys
 
 STATE = os.environ["FAKE_FLAGSMITH_STATE"]
@@ -73,7 +74,10 @@ def coerce(value, typ):
 
 
 def out(obj, opts):
-    if opts.get("--json"):
+    if opts.get("--jq"):
+        p = subprocess.run(["jq", "-c", opts["--jq"]], input=json.dumps(obj), capture_output=True, text=True, check=True)
+        print(p.stdout.strip())
+    elif opts.get("--json"):
         print(json.dumps(obj, indent=2))
     else:
         print(obj if isinstance(obj, str) else json.dumps(obj))
@@ -82,6 +86,26 @@ def out(obj, opts):
 def require_yes(opts, what):
     if not opts.get("--yes"):
         die(f'pass --yes to confirm "{what}?" without an interactive terminal')
+
+
+def fs_id(state, key, feature, segment):
+    """A stable id per (environment, feature, segment), like Flagsmith's feature-state ids."""
+    ids = state.setdefault("fs_ids", {})
+    ref = f"{key}|{feature}|{segment}"
+    if ref not in ids:
+        ids[ref] = len(ids) + 100
+    return ids[ref]
+
+
+def by_fs_id(state, wanted):
+    for ref, i in state.get("fs_ids", {}).items():
+        if i == wanted:
+            key, feature, segment = ref.split("|")
+            fs = state["environments"][key]["features"][feature]
+            if segment == "None":
+                return fs
+            return next(o for o in fs["overrides"] if o["segment"] == segment)
+    die(f"feature state {wanted} not found")
 
 
 def document(state, key):
@@ -99,12 +123,12 @@ def document(state, key):
                                 "percentage_allocation": weights[ref]})
             return res
 
-        fstates.append({"enabled": fs["enabled"], "feature": {"id": meta["id"], "name": fname, "type": meta["type"]},
+        fstates.append({"django_id": fs_id(state, key, fname, None), "enabled": fs["enabled"], "feature": {"id": meta["id"], "name": fname, "type": meta["type"]},
                         "feature_segment": None, "feature_state_value": fs["value"],
                         "multivariate_feature_state_values": mv(fs.get("weights", {}))})
         for prio, ov in enumerate(fs["overrides"]):
             segs.setdefault(ov["segment"], []).append(
-                {"enabled": ov["enabled"], "feature": {"id": meta["id"], "name": fname, "type": meta["type"]},
+                {"django_id": fs_id(state, key, fname, ov["segment"]), "enabled": ov["enabled"], "feature": {"id": meta["id"], "name": fname, "type": meta["type"]},
                  "feature_segment": {"priority": prio}, "feature_state_value": ov["value"],
                  "multivariate_feature_state_values": mv(ov.get("weights", {}))})
     segments = [{"id": s["id"], "name": name, "rules": s["rules"], "feature_states": segs.get(name, [])}
@@ -160,10 +184,12 @@ def main(argv):
         return out([{"name": e["name"], "api_key": k} for k, e in state["environments"].items()], opts)
     if cmd == ["environment", "get"]:
         key, e = env_by(state, rest[2])
-        return out({"name": e["name"], "api_key": key, **e.get("settings", {})}, opts)
+        return out({"name": e["name"], "api_key": key, "use_v2_feature_versioning": False, **e.get("settings", {})}, opts)
     if cmd == ["environment", "document"]:
         key, _ = env_by(state, rest[2])
-        return out(document(state, key), opts)
+        doc = document(state, key)
+        save(state)
+        return out(doc, opts)
     if cmd == ["environment", "clone"]:
         key, e = env_by(state, rest[2])
         require_yes(opts, f"Clone {e['name']}")
@@ -182,6 +208,21 @@ def main(argv):
         save(state)
         return sys.stderr.write(f"✓ Deleted environment {e['name']}\n")
 
+    if rest[:1] == ["api"]:
+        path = rest[1]
+        if not opts.get("-X") and "/featurestates/?feature=" in path:
+            key = path.split("/")[3]
+            fid = int(path.split("feature=")[1])
+            fname = next(n for n, m in state["features"].items() if m["id"] == fid)
+            return out({"results": [{"id": fs_id(state, key, fname, None), "feature_segment": None, "identity": None}]}, opts)
+        if opts.get("-X") == "PATCH" and "/featurestates/" in path:
+            body = json.loads(sys.stdin.read())
+            target = by_fs_id(state, int(path.rstrip("/").split("/")[-1]))
+            if "feature_state_value" in body:
+                target["value"] = body["feature_state_value"]
+            save(state)
+            return print(json.dumps({"feature_state_value": target["value"]}))
+        die(f"fake api does not implement {path}")
     if rest[:1] in (["evaluate"], ["eval"]):
         key, _ = env_by(state, opts["-e"])
         traits = dict(t.split("=", 1) for t in opts["--trait"])
@@ -205,7 +246,7 @@ def main(argv):
                     die(f'segment "{seg}" not found')
                 target = next((o for o in fs["overrides"] if o["segment"] == seg), None)
                 if target is None:
-                    target = {"segment": seg, "enabled": False, "value": fs["value"], "weights": {}}
+                    target = {"segment": seg, "enabled": False, "value": fs["value"], "weights": {}}  # real CLI: inherits the default value
                     fs["overrides"].append(target)
             else:
                 target = fs
