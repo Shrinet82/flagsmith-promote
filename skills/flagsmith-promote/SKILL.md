@@ -2,7 +2,7 @@
 name: flagsmith-promote
 description: Use when feature flag settings need to move between Flagsmith environments, such as promoting Staging to Production, releasing tested flags, syncing or copying environments, or fixing configuration drift, especially when the target is production.
 license: MIT
-compatibility: Needs the Flagsmith CLI v2 (`flagsmith`) authenticated for the project, Python 3.8+, and Flagsmith 2.263.0+ for flag writes.
+compatibility: Needs the Flagsmith CLI v2 (`flagsmith`) authenticated for the project, Python 3.9+, and Flagsmith 2.263.0+ for flag writes.
 metadata:
   author: Shrinet82
   version: "1.0.0"
