@@ -90,7 +90,7 @@ Exit codes: `0` ok, `1` the CLI or a check failed, `2` bad usage, `3` refused. R
    Any agent that reads Agent Skills works the same way. The skill is a folder holding `SKILL.md` and `scripts/promote.py`.
 3. Ask: *"Promote checkout-v2 and banner-text from Staging to Production."*
 
-The script needs only Python 3.9+, with no packages: `python3 skills/flagsmith-promote/scripts/promote.py --help`.
+The script needs only Python 3.10+, with no packages: `python3 skills/flagsmith-promote/scripts/promote.py --help`.
 
 **Self-hosted Flagsmith:**
 

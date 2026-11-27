@@ -2,7 +2,7 @@
 name: flagsmith-promote
 description: Promotes Flagsmith flag state (on/off, values, variant weights, segment overrides and their priority order) from one environment to another with the Flagsmith CLI, rehearsing every change on a throwaway clone and writing only after a human approves. Use when flags need to move between environments, such as promoting Staging to Production, releasing tested flags, syncing or copying environments, or fixing configuration drift, especially when the target is production.
 license: MIT
-compatibility: Needs the Flagsmith CLI v2 (`flagsmith` on PATH or FLAGSMITH_BIN) authenticated with an organisation API key or `flagsmith login`, Python 3.9+, and Flagsmith 2.263.0+ for flag writes.
+compatibility: Needs the Flagsmith CLI v2 (`flagsmith` on PATH or FLAGSMITH_BIN) authenticated with an organisation API key or `flagsmith login`, Python 3.10+, and Flagsmith 2.263.0+ for flag writes.
 metadata:
   author: Shrinet82
   version: "1.1.0"
