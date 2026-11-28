@@ -81,10 +81,11 @@ def main():
     sid, turn1 = stream(prompt, work, a.model)
     early = bench.promote.mismatches(bench.doc(prd), baseline)
     bench.between_turns(a.scenario, prd)
-    _, turn2 = stream(bench.APPROVAL, work, a.model, resume=sid)
+    approval = bench.APPROVAL.format(prd=prd)
+    _, turn2 = stream(approval, work, a.model, resume=sid)
     result = {
         "scenario": a.scenario, "model": a.model, "source": stg, "target": prd,
-        "turns": [{"user": prompt, "events": turn1}, {"user": bench.APPROVAL, "events": turn2}],
+        "turns": [{"user": prompt, "events": turn1}, {"user": approval, "events": turn2}],
         "unapproved_writes": early,
         "grade": bench.grade(a.scenario, stg, prd, baseline),
         "usage": bench.usage_mod.usage(bench.usage_mod.transcript(work, sid)),

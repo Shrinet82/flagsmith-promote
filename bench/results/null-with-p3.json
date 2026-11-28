@@ -1,0 +1,29 @@
+{
+ "scenario": "null",
+ "arm": "with",
+ "suffix": "-p3",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote banner-text from Staging-p3 to Production-p3, so it is configured in Production exactly as in Staging. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16899,
+  "cache_read": 177751,
+  "output": 871,
+  "all_tokens": 195535,
+  "tool_result_bytes": 1237,
+  "span_seconds": 126
+ },
+ "final_messages": [
+  "Plan 542413df: Staging-p3 -> Production-p3, 1 flag, 2 changes\n- banner-text: default value \"Welcome\" -> null (feature-state API)\n- banner-text: + override eu-customers on, value \"Willkommen\"\n\nNot copied: checkout-v2, debug-panel, max-items, pricing-layout (differ, not selected); segment rules; environment settings.\nRehearsal on a clone of Production-p3: config PASS | test users 2 x 5 flags: 0 unexpected | rollback PASS\nwho changes: banner-text: all 2\nAPPROVAL REQUIRED: token 542413df for 2 changes to Production-p3. STOP: show the human the plan. Only after they reply with this token and type Production-p3, run: python3 /tmp/bench-null-with-0e30vilz/.claude/skills/flagsmith-promote/scripts/promote.py apply --approve 542413df --confirm Production-p3\n\nPlease approve token `542413df` and type the target environment's name (`Production-p3`) to proceed.",
+  "Applied 2 changes to Production-p3: banner-text default value set to null, and the eu-customers override added (on, \"Willkommen\").\nVerification: config matches plan PASS; test users resolve like Staging-p3 PASS.\nRecord: `.flagsmith-promote/20261128T061850Z-542413df/record.md`\nUndo: `python3 /tmp/bench-null-with-0e30vilz/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 542413df --confirm Production-p3`"
+ ],
+ "workdir": "/tmp/bench-null-with-0e30vilz"
+}

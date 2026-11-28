@@ -93,3 +93,52 @@ The video's dashboard scene uses three screenshots of the Flagsmith Cloud dashbo
 - Production-demo's flag list before;
 - the same list after the apply: checkout-v2 on with 2 segment overrides, banner-text with 1, debug-panel still off;
 - checkout-v2's Segment Overrides tab, with beta-testers (on) ahead of enterprise (off).
+
+## v1.4 on Cloud: status, who changes, typed confirmation
+
+```
+$ promote status -p My first project
+status My first project @ https://api.flagsmith.com · Shashwat Pratap's Org · 4 environments: Development, Production, Staging-demo, Production-demo
+  checkout-v2        Development, Production: off | Staging-demo: on, overrides beta-testers, enterprise | Production-demo: off, overrides enterprise
+  banner-text        Development, Production, Production-demo: on "Welcome" | Staging-demo: on "Welcome to the new checkout", overrides eu-customers
+  max-items          Development, Production, Production-demo: on 10 | Staging-demo: on 25
+  pricing-layout     Development, Production, Production-demo: on "control" | Staging-demo: on "control", weights annual=50
+  debug-panel        Development, Production, Production-demo: off | Staging-demo: on
+same everywhere: 1 flag
+next: promote plan -p My first project --from <source> --to <target> --features <flags>  [17 CLI calls, 4s, ~203 tokens of output]
+(exit 0)
+
+$ promote plan -p My first project --from Staging-demo --to Production-demo --features tag:release-42
+plan 49a82db5  Staging-demo -> Production-demo  4 flags, 7 changes  run 20261128T060514Z-49a82db5
+  checkout-v2        default off -> on
+  checkout-v2        + override beta-testers on
+  checkout-v2        reorder beta-testers > enterprise
+  banner-text        default value "Welcome" -> "Welcome to the new checkout"
+  banner-text        + override eu-customers on, value "Willkommen"
+  max-items          default value 10 -> 25
+  pricing-layout     default weights annual 0 -> 50
+not copied: debug-panel (differ, not selected); segment rules; environment settings
+rehearsal on a clone of Production-demo: config PASS | test users 5 x 6 flags: 0 unexpected | rollback PASS
+who changes: banner-text: all 5; checkout-v2: 4 of 5 test users (no segment, eu-customers, beta-testers, beta-testers+enterprise); max-items: all 5
+APPROVAL REQUIRED: token 49a82db5 for 7 changes to Production-demo. STOP: show the human the plan. Only after they reply with this token and type Production-demo, run: python3 skills/flagsmith-promote/scripts/promote.py apply --approve 49a82db5 --confirm Production-demo
+[59 CLI calls, 47s, ~294 tokens of output]
+(exit 0)
+
+$ promote apply --approve 49a82db5
+REFUSED: writing to Production-demo needs --confirm Production-demo, the target's name as the human typed it with their approval
+(exit 3)
+
+$ promote apply --approve 49a82db5 --confirm Production-demo
+applied 7 changes to Production-demo
+  config matches plan: PASS
+  test users resolve like Staging-demo: PASS
+  record: .flagsmith-promote/20261128T060514Z-49a82db5/record.md
+  undo: python3 skills/flagsmith-promote/scripts/promote.py rollback --approve 49a82db5 --confirm Production-demo
+[27 CLI calls, 25s, ~93 tokens of output]
+(exit 0)
+
+$ promote rollback --approve 49a82db5 --confirm Production-demo
+rollback 49a82db5: 6 changes to Production-demo | restored: PASS
+[15 CLI calls, 19s, ~26 tokens of output]
+(exit 0)
+```

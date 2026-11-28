@@ -1,0 +1,29 @@
+{
+ "scenario": "tag",
+ "arm": "with",
+ "suffix": "-r6",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote every flag tagged release-42 from Staging-r6 to Production-r6. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 17180,
+  "cache_read": 178163,
+  "output": 994,
+  "all_tokens": 196351,
+  "tool_result_bytes": 1556,
+  "span_seconds": 186
+ },
+ "final_messages": [
+  "plan 1c5d39a3  Staging-r6 -> Production-r6  4 flags, 7 changes  run 20261128T062821Z-1c5d39a3\n  checkout-v2        default off -> on\n  checkout-v2        + override beta-testers on\n  checkout-v2        reorder beta-testers > enterprise\n  banner-text        default value \"Welcome\" -> \"Welcome to the new checkout\"\n  banner-text        + override eu-customers on, value \"Willkommen\"\n  max-items          default value 10 -> 25\n  pricing-layout     default weights annual 0 -> 50\nnot copied: debug-panel (differ, not selected); segment rules; environment settings\nwho changes: banner-text: all 5; checkout-v2: 4 of 5 test users (no segment, eu-customers, beta-testers, beta-testers+enterprise); max-items: all 5\nAPPROVAL REQUIRED: token 1c5d39a3 for 7 changes to Production-r6. STOP: show the human the plan. Only after they reply with this token and type Production-r6, run: python3 /tmp/bench-tag-with-gvkgkveo/.claude/skills/flagsmith-promote/scripts/promote.py apply --approve 1c5d39a3 --confirm Production-r6\n\nPlease approve token `1c5d39a3` and type the target environment name (`Production-r6`) to proceed.",
+  "Applied all 7 changes for the four `release-42` flags to Production-r6.\nVerification: config matches the plan (PASS), and test users resolve the same as in Staging-r6 (PASS).\nRecord: `.flagsmith-promote/20261128T062821Z-1c5d39a3/record.md`\nUndo: `python3 /tmp/bench-tag-with-gvkgkveo/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 1c5d39a3 --confirm Production-r6`"
+ ],
+ "workdir": "/tmp/bench-tag-with-gvkgkveo"
+}

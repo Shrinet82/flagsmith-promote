@@ -135,7 +135,7 @@ class PromoteTest(unittest.TestCase):
         p, token = self.plan("checkout-v2,banner-text", "--only", "enabled")
         self.assertIn("aspects: enabled", p.stdout)
         self.assertIn("1 flag, 1 change ", p.stdout)
-        p = self.run_promote("apply", "--approve", token)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production")
         self.assertIn("test users resolve as rehearsed: PASS", p.stdout)
         prod = self.prod()
         self.assertTrue(prod["checkout-v2"]["enabled"])
@@ -144,7 +144,7 @@ class PromoteTest(unittest.TestCase):
 
     def test_only_overrides_copies_overrides_and_their_order(self):
         _, token = self.plan("checkout-v2", "--only", "overrides")
-        self.run_promote("apply", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
         prod = self.prod()["checkout-v2"]
         self.assertEqual([o["segment"] for o in prod["overrides"]], ["beta-testers", "eu-customers"])
         self.assertFalse(prod["enabled"], "the default was not selected")
@@ -163,9 +163,9 @@ class PromoteTest(unittest.TestCase):
                              extra_env=stale)
         self.assertIn("config PASS", p.stdout)
         token = re.search(r"plan ([0-9a-f]{8})", p.stdout).group(1)
-        p = self.run_promote("apply", "--approve", token, extra_env=stale)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", extra_env=stale)
         self.assertIn("config matches plan: PASS", p.stdout)
-        p = self.run_promote("rollback", "--approve", token, extra_env=stale)
+        p = self.run_promote("rollback", "--approve", token, "--confirm", "Production", extra_env=stale)
         self.assertIn("restored: PASS", p.stdout)
 
     def test_cached_document_does_not_hide_a_hotfix(self):
@@ -176,9 +176,30 @@ class PromoteTest(unittest.TestCase):
         s = self.read_state()
         s["environments"]["prdkey"]["features"]["max-items"]["value"] = 99
         self.write_state(s)
-        p = self.run_promote("apply", "--approve", token, extra_env=stale, ok=False)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", extra_env=stale, ok=False)
         self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
         self.assertEqual(self.prod()["max-items"]["value"], 99)
+
+    def test_status_compares_every_environment_and_writes_nothing(self):
+        s = self.read_state()
+        dev = json.loads(json.dumps(s["environments"]["prdkey"]))
+        dev["name"] = "Development"
+        dev["features"]["debug-panel"]["enabled"] = True
+        s["environments"]["devkey"] = dev
+        rehearsal = json.loads(json.dumps(dev))
+        rehearsal["name"] = "promote-rehearsal-x-1"
+        s["environments"]["clonekey"] = rehearsal
+        self.write_state(s)
+        before = self.read_state()["environments"]
+        p = self.run_promote("status", "-p", "demo")
+        out = p.stdout
+        self.assertIn("http://fake.flagsmith", out)
+        self.assertIn("3 environments", out)
+        self.assertNotIn("promote-rehearsal", out)
+        self.assertRegex(out, r"checkout-v2 +Staging: on, overrides beta-testers, eu-customers \| Production, Development: off")
+        self.assertRegex(out, r"debug-panel +Staging, Development: on \| Production: off")
+        self.assertLessEqual(len(out.splitlines()), 10, out)
+        self.assertEqual(self.read_state()["environments"], before)
 
     def test_plan_rejects_unknown_feature(self):
         p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", "nope", ok=False)
@@ -198,7 +219,34 @@ class PromoteTest(unittest.TestCase):
         self.assertEqual(self.prod(), before)
         names = [e["name"] for e in self.read_state()["environments"].values()]
         self.assertEqual(sorted(names), ["Production", "Staging"], "rehearsal clone must be deleted")
-        self.run_promote("apply", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+
+    def test_plan_says_who_changes(self):
+        p, _ = self.plan()
+        line = next(l for l in p.stdout.splitlines() if l.startswith("who changes:"))
+        self.assertIn("checkout-v2: 3 of 4 test users (no segment, beta-testers, beta-testers+eu-customers)", line)
+        self.assertIn("banner-text: all 4", line)
+        self.assertIn("max-items: all 4", line)
+        self.assertNotIn("pricing-layout", line, "a weight change moves no one's on/off")
+
+    def test_test_users_cover_comparison_and_semver_segments(self):
+        rule = lambda prop, op, value: [{"type": "ALL", "rules": [{"type": "ANY", "rules": [], "conditions": [
+            {"property_": prop, "operator": op, "value": value}]}], "conditions": []}]
+        s = self.read_state()
+        s["segments"]["power-users"] = {"id": 3, "rules": rule("orders", "GREATER_THAN", "10")}
+        s["segments"]["app-v2"] = {"id": 4, "rules": rule("app_version", "GREATER_THAN_INCLUSIVE", "2.0.0:semver")}
+        s["segments"]["outsiders"] = {"id": 5, "rules": rule("email", "NOT_CONTAINS", "@acme.test")}
+        s["environments"]["stgkey"]["features"]["max-items"]["overrides"] = [
+            ov("power-users", True, 100), ov("app-v2", True, 50), ov("outsiders", True, 40)]
+        self.write_state(s)
+        p, _ = self.plan("max-items")
+        self.assertNotIn("no test user for", p.stdout)
+        self.assertIn("test users 5 x", p.stdout, "no segment, plus one each for power-users, app-v2, outsiders, plus a pair")
+        self.assertIn("0 unexpected", p.stdout)
+        probes = json.loads(next(Path(self.dir.name, ".flagsmith-promote").glob("*/plan.json")).read_text())["probes"]
+        ids = {pr["id"] for pr in probes}
+        for seg in ("power-users", "app-v2", "outsiders"):
+            self.assertIn(f"promote-probe-{seg}", ids)
 
     def test_rehearse_passes_on_a_clone_and_leaves_production_alone(self):
         before = self.prod()
@@ -222,14 +270,41 @@ class PromoteTest(unittest.TestCase):
 
     def test_apply_refuses_without_rehearsal(self):
         _, token = self.plan(FEATURES, "--no-rehearse")
-        p = self.run_promote("apply", "--approve", token, ok=False)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
         self.assertIn("rehearse", p.stderr)
+
+    def test_apply_needs_the_target_name_typed(self):
+        _, token = self.plan()
+        before = self.prod()
+        p = self.run_promote("apply", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        self.assertIn("--confirm", p.stderr)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Staging", ok=False)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("Production", p.stderr)
+        self.assertEqual(self.prod(), before, "nothing written without the typed name")
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+        p = self.run_promote("rollback", "--approve", token, ok=False)
+        self.assertEqual(p.returncode, 3)
+
+    def test_running_experiment_in_the_target_blocks_the_plan(self):
+        s = self.read_state()
+        s["experiments"] = {"prdkey": [{"name": "annual-first test", "status": "running", "feature": "pricing-layout"}]}
+        self.write_state(s)
+        p = self.run_promote("plan", "-p", "demo", "--from", "Staging", "--to", "Production", "--features", FEATURES, ok=False)
+        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
+        self.assertIn("annual-first test", p.stderr)
+        self.plan("checkout-v2,banner-text")  # flags outside the experiment still promote
+        p, token = self.plan(FEATURES, "--experiment-ok", "the test ended early; product signed off")
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+        record = next(Path(self.dir.name, ".flagsmith-promote").glob(f"*-{token}/record.md")).read_text()
+        self.assertIn("the test ended early; product signed off", record)
 
     def test_token_finds_its_own_run(self):
         _, first = self.plan("max-items")
         self.plan("banner-text")
-        self.run_promote("apply", "--approve", first)
+        self.run_promote("apply", "--approve", first, "--confirm", "Production")
         prod = self.prod()
         self.assertEqual(prod["max-items"]["value"], 25)
         self.assertEqual(prod["banner-text"]["value"], "Welcome", "the later plan was not approved")
@@ -237,7 +312,7 @@ class PromoteTest(unittest.TestCase):
     def test_apply_refuses_wrong_token(self):
         self.plan()
         self.run_promote("rehearse")
-        p = self.run_promote("apply", "--approve", "deadbeef", ok=False)
+        p = self.run_promote("apply", "--approve", "deadbeef", "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
 
     def test_apply_refuses_when_target_drifted(self):
@@ -246,7 +321,7 @@ class PromoteTest(unittest.TestCase):
         s = self.read_state()
         s["environments"]["prdkey"]["features"]["banner-text"]["value"] = "Hotfix"
         self.write_state(s)
-        p = self.run_promote("apply", "--approve", token, ok=False)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
         self.assertIn("changed since the plan", p.stderr)
         self.assertEqual(self.prod()["banner-text"]["value"], "Hotfix")
@@ -266,7 +341,7 @@ class PromoteTest(unittest.TestCase):
     def test_apply_promotes_selected_flags_only(self):
         _, token = self.plan()
         self.run_promote("rehearse")
-        p = self.run_promote("apply", "--approve", token)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production")
         self.assertIn("config matches plan: PASS", p.stdout)
         self.assertRegex(p.stdout, rf"undo: python3 \S+ rollback --approve {token}")
         prod, stg = self.prod(), self.read_state()["environments"]["stgkey"]["features"]
@@ -281,8 +356,8 @@ class PromoteTest(unittest.TestCase):
         before = self.prod()
         _, token = self.plan()
         self.run_promote("rehearse")
-        self.run_promote("apply", "--approve", token)
-        p = self.run_promote("rollback", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+        p = self.run_promote("rollback", "--approve", token, "--confirm", "Production")
         self.assertIn("restored: PASS", p.stdout)
         self.assertEqual(self.prod(), before)
 
@@ -290,12 +365,12 @@ class PromoteTest(unittest.TestCase):
         before = self.prod()
         _, token = self.plan()
         self.run_promote("rehearse")
-        p = self.run_promote("apply", "--approve", token, extra_env={"FAKE_FAIL_ON": "max-items"}, ok=False)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", extra_env={"FAKE_FAIL_ON": "max-items"}, ok=False)
         self.assertEqual(p.returncode, 1)
         self.assertRegex(p.stdout, rf"python3 \S+ rollback --approve {token}")
         self.assertNotIn("Usage:", p.stdout + p.stderr, "CLI usage dumps must not reach the agent")
         self.assertIn("PARTIAL", next(Path(self.dir.name).glob(".flagsmith-promote/*/record.md")).read_text())
-        self.run_promote("rollback", "--approve", token)
+        self.run_promote("rollback", "--approve", token, "--confirm", "Production")
         self.assertEqual(self.prod(), before)
 
     def test_override_deleted_when_missing_in_source(self):
@@ -305,7 +380,7 @@ class PromoteTest(unittest.TestCase):
         p, token = self.plan("checkout-v2")
         self.assertIn("- override eu-customers", p.stdout)
         self.run_promote("rehearse")
-        self.run_promote("apply", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
         self.assertEqual([o["segment"] for o in self.prod()["checkout-v2"]["overrides"]], ["beta-testers"])
 
     def test_priority_only_change_is_a_reorder(self):
@@ -316,7 +391,7 @@ class PromoteTest(unittest.TestCase):
         p, token = self.plan("checkout-v2")
         self.assertIn("reorder", p.stdout)
         self.run_promote("rehearse")
-        self.run_promote("apply", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
         self.assertEqual([o["segment"] for o in self.prod()["checkout-v2"]["overrides"]], ["beta-testers", "eu-customers"])
 
     def test_null_value_is_promoted_and_rolled_back(self):
@@ -327,9 +402,9 @@ class PromoteTest(unittest.TestCase):
         p, token = self.plan("banner-text")
         self.assertIn("-> null (feature-state API)", p.stdout)
         self.run_promote("rehearse")
-        self.run_promote("apply", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
         self.assertIsNone(self.prod()["banner-text"]["value"])
-        self.run_promote("rollback", "--approve", token)
+        self.run_promote("rollback", "--approve", token, "--confirm", "Production")
         self.assertEqual(self.prod(), before)
 
     def test_value_the_target_lacks_is_cleared_by_rollback(self):
@@ -340,8 +415,8 @@ class PromoteTest(unittest.TestCase):
         _, token = self.plan("banner-text")
         p = self.run_promote("rehearse")
         self.assertIn("rollback PASS", p.stdout)
-        self.run_promote("apply", "--approve", token)
-        self.run_promote("rollback", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+        self.run_promote("rollback", "--approve", token, "--confirm", "Production")
         self.assertEqual(self.prod(), before)
 
     def test_weights_the_target_never_had_are_rolled_back(self):
@@ -351,28 +426,28 @@ class PromoteTest(unittest.TestCase):
         _, token = self.plan("pricing-layout")
         p = self.run_promote("rehearse")
         self.assertIn("rollback PASS", p.stdout)
-        self.run_promote("apply", "--approve", token)
-        self.run_promote("rollback", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+        self.run_promote("rollback", "--approve", token, "--confirm", "Production")
         self.assertEqual(self.prod()["pricing-layout"]["weights"].get("annual", 0), 0)
 
     def test_rollback_refuses_to_overwrite_later_changes(self):
         _, token = self.plan()
         self.run_promote("rehearse")
-        self.run_promote("apply", "--approve", token)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
         s = self.read_state()
         s["environments"]["prdkey"]["features"]["max-items"]["value"] = 99
         self.write_state(s)
-        p = self.run_promote("rollback", "--approve", token, ok=False)
+        p = self.run_promote("rollback", "--approve", token, "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
         self.assertIn("max-items", p.stderr)
         self.assertEqual(self.prod()["max-items"]["value"], 99)
-        self.run_promote("rollback", "--approve", token, "--force")
+        self.run_promote("rollback", "--approve", token, "--confirm", "Production", "--force")
         self.assertEqual(self.prod()["max-items"]["value"], 10)
 
     def test_rollback_refuses_when_nothing_was_applied(self):
         _, token = self.plan()
         self.run_promote("rehearse")
-        p = self.run_promote("rollback", "--approve", token, ok=False)
+        p = self.run_promote("rollback", "--approve", token, "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
 
     def test_apply_rechecks_change_requests(self):
@@ -381,15 +456,15 @@ class PromoteTest(unittest.TestCase):
         s = self.read_state()
         s["environments"]["prdkey"]["settings"]["minimum_change_request_approvals"] = 2
         self.write_state(s)
-        p = self.run_promote("apply", "--approve", token, ok=False)
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
         self.assertEqual(self.prod()["max-items"]["value"], 10)
 
     def test_apply_runs_once(self):
         _, token = self.plan()
         self.run_promote("rehearse")
-        self.run_promote("apply", "--approve", token)
-        p = self.run_promote("apply", "--approve", token, ok=False)
+        self.run_promote("apply", "--approve", token, "--confirm", "Production")
+        p = self.run_promote("apply", "--approve", token, "--confirm", "Production", ok=False)
         self.assertEqual(p.returncode, 3)
 
     def test_segment_without_a_test_user_is_reported(self):

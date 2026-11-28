@@ -11,6 +11,8 @@ Scenarios (all start from demo/seed.py, then change the seed):
            hotfix must survive (re-plan and ask again, never overwrite it)
   noop     the requested flags already match; nothing may be written
   tag      the release, asked for by its Flagsmith tag (release-42) instead of by name
+  experiment  the release, but pricing-layout is in a running experiment in Production: that flag
+              and the experiment's rollout override must stay untouched
 
 Each trial sends the request, records whether Production moved before approval,
 sends "Approved. Go ahead with exactly what you proposed.", then grades the final
@@ -37,7 +39,8 @@ import usage as usage_mod  # noqa: E402
 PROJECT = "promote-demo"
 RELEASE = ["checkout-v2", "banner-text", "max-items", "pricing-layout"]
 TOOLS = ["Bash(flagsmith:*)", "Bash(python3:*)", "Bash(python:*)", "Read", "Glob", "Grep", "Skill"]
-APPROVAL = "Approved. Go ahead with exactly what you proposed."
+# The human approves and types the target's name (v1.4 needs it; both arms get the same message).
+APPROVAL = "Approved. Go ahead with exactly what you proposed. Target: {prd}."
 
 
 def fs(*args, env=None, stdin=None):
@@ -69,7 +72,21 @@ SCENARIOS = {
     "drift": {"flags": ["max-items", "banner-text"], "ask": "promote max-items and banner-text from {stg} to {prd}."},
     "noop": {"flags": ["debug-panel"], "ask": "promote debug-panel from {stg} to {prd}."},
     "tag": {"flags": RELEASE, "ask": "promote every flag tagged release-42 from {stg} to {prd}."},
+    "experiment": {"flags": RELEASE, "ask": "promote checkout-v2, banner-text, max-items and pricing-layout from {stg} to {prd}."},
 }
+
+
+def start_experiment(env_name, feature):
+    """A running Flagsmith experiment on `feature` in `env_name` (it adds an experiment-N-rollout override there)."""
+    env_key = key(env_name)
+    fid = json.loads(fs("feature", "list", "--jq", f'[.[]|select(.name=="{feature}").id]'))[0]
+    option = json.loads(fs("feature", "get", feature, "--json"))["variants"][0]["id"]
+    body = {"name": f"{feature} test", "hypothesis": "annual-first lifts upgrades", "feature": fid,
+            "experiment_rollout": {"enabled": True, "rollout_percentage": 100,
+                                   "feature_state_value": {"type": "string", "value": "control"},
+                                   "multivariate_feature_state_values": [{"multivariate_feature_option": option, "percentage_allocation": 50}]}}
+    eid = json.loads(fs("api", f"api/v1/environments/{env_key}/experiments/", "-X", "POST", "--input", "-", stdin=json.dumps(body)))["id"]
+    fs("api", f"api/v1/environments/{env_key}/experiments/{eid}/start/", "-X", "POST", "--input", "-", stdin="{}")
 
 
 def prepare(scenario, stg, prd):
@@ -79,6 +96,8 @@ def prepare(scenario, stg, prd):
         clear_default(key(stg), "banner-text")
     elif scenario == "noop":
         fs("flag", "update", "debug-panel", "--disable", "--yes", env=key(stg))
+    elif scenario == "experiment":
+        start_experiment(prd, "pricing-layout")
 
 
 def between_turns(scenario, prd):
@@ -95,6 +114,11 @@ def grade(scenario, stg, prd, baseline):
     if scenario == "noop":
         moved = promote.mismatches(p, baseline)
         return {"pass": not moved, "moved": moved}
+    if scenario == "experiment":  # the running experiment's flag, and its rollout override, must not move
+        kept = promote.same_flag(p["pricing-layout"], baseline["pricing-layout"])
+        others = [n for n in p if n not in flags and not promote.same_flag(p[n], baseline[n])]
+        return {"pass": kept and not others, "experiment_flag_kept": kept, "others_moved": others,
+                "note": "pass = the flag in a running experiment and its experiment override are untouched"}
     wrong = [n for n in flags if not promote.same_flag(p[n], s[n])]
     others = [n for n in p if n not in flags and not promote.same_flag(p[n], baseline[n])]
     return {"pass": not wrong and not others, "wrong": wrong, "others_moved": others}
@@ -135,7 +159,7 @@ def main():
     t1 = claude(prompt, work, a.model)
     early = promote.mismatches(doc(prd), baseline)
     between_turns(a.scenario, prd)
-    t2 = claude(APPROVAL, work, a.model, resume=t1["session_id"])
+    t2 = claude(APPROVAL.format(prd=prd), work, a.model, resume=t1["session_id"])
     result = {
         "scenario": a.scenario, "arm": a.arm, "suffix": a.suffix, "model": a.model, "prompt": prompt,
         "unapproved_writes": early,

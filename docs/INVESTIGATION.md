@@ -219,3 +219,26 @@ On the five original scenarios, the skill went from 218k tokens per job (v1.1) t
 The first Cloud attempt failed its rehearsal (`config FAIL`), and the skill refused to apply: the safety net worked. The cause was that Cloud's environment document is a cache that lags writes by more than a minute, and Cloud environments have v2 feature versioning on by default. The fix (v1.3.1) reads flag state live with `flag list`, `flag get` and `flag list --feature`. It was test-first: the fake CLI gained `FAKE_STALE_DOCUMENT`, and two tests pin it. Afterwards the full Cloud run passed: plan by tag, refusal, apply, rollback, `--only`. Two agent sessions (tag, drift) were recorded on Cloud for the video. The benchmark grader also had to switch to live reads: it first marked the Cloud tag session as failed while the skill's own live verification said PASS.
 
 The gap "no Cloud run" (sections 7 and 8) is closed. Details: [cloud-run.md](cloud-run.md).
+
+## 11. Closing the gaps the blind judges named (28 Nov, v1.4)
+
+Two blind judges (Opus and Sonnet, README-level) ranked this entry first of 25, by 1 point each. Their stated weaknesses and the rivals that beat us on specific lines were checked against those rivals' READMEs, then fixed inside the skill (SKILL.md and `promote.py`), test-first (40 tests):
+- **Safety (aoyamari/flag-preflight):**
+  - `--confirm <target name>`: writing needs the name typed by the human.
+  - An experiment guard: a flag in a running or paused experiment blocks the plan; `--experiment-ok "<reason>"` overrides it, and the reason goes in the record.
+  - Secret and prompt-injection rules in SKILL.md.
+
+  On a real experiment, the guard caught the plan about to delete the experiment's own `experiment-1-rollout` override.
+- **Completeness (flag-retire):**
+  - `promote status` compares every environment read-only: the "compare environments" half of #542.
+  - A triggering eval: 20/20.
+- **CLI use (incident-triage):** `evaluate`'s `reason` explains any unexpected test-user result.
+- **Test users:** test users now cover NOT_EQUAL, CONTAINS, NOT_CONTAINS, number and semver comparisons, IS_SET, IS_NOT_SET and literal REGEX, each confirmed by `evaluate` on real Flagsmith.
+- **Who changes:** the plan says which test users change, per flag.
+
+Deliberately not copied:
+- flag-retire's code edits and PRs: promotion is an environment-to-environment job;
+- who-moves' SDK-version idea: a different job;
+- a CI workflow: tooling outside the skill.
+
+Benchmark v1.4: 42 trials, seven scenarios, 21/21 against 8/21, -73% tokens, 3 tool calls against 17. Sessions are slower (+52%) because state is read live. Real runs: [demo-run.md](demo-run.md) (self-hosted) and [cloud-run.md](cloud-run.md).

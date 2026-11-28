@@ -1,0 +1,26 @@
+{
+  "should_trigger": [
+    "Promote checkout-v2 from Staging to Production in Flagsmith.",
+    "Make Production match Staging for our release flags in Flagsmith project shop.",
+    "Copy the segment overrides for banner-text from staging to prod in Flagsmith.",
+    "Our Flagsmith Production environment drifted from Staging. Sync the release flags back.",
+    "Release everything tagged release-42 in Flagsmith to production.",
+    "Which Flagsmith flags differ between Development, Staging and Production?",
+    "Ship the tested Flagsmith flags from staging to prod, but only their on/off state.",
+    "Move the flag config for max-items from our QA environment to Production in Flagsmith.",
+    "Give our EU production environment the same Flagsmith flag setup we have in staging.",
+    "Undo yesterday's Flagsmith promotion to Production, the token was 1a2b3c4d."
+  ],
+  "should_not_trigger": [
+    "Create a new Flagsmith feature flag called dark-mode.",
+    "Turn on checkout-v2 for 10% of users in Flagsmith Production.",
+    "Set up an A/B test in Flagsmith for the pricing page.",
+    "Clean up the stale feature flags in this repo.",
+    "Why does user 42 get checkout-v2 off in Flagsmith?",
+    "Migrate our LaunchDarkly flags into Flagsmith.",
+    "Add the Flagsmith JavaScript SDK to this React app.",
+    "Incident: turn off payments-v2 in Production right now.",
+    "Promote this blog post to production on our CMS.",
+    "Merge the staging branch into production in git."
+  ]
+}

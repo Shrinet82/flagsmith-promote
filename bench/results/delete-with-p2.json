@@ -1,0 +1,29 @@
+{
+ "scenario": "delete",
+ "arm": "with",
+ "suffix": "-p2",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote checkout-v2 from Staging-p2 to Production-p2, including its segment overrides, so it behaves in Production exactly as it does in Staging. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16807,
+  "cache_read": 177719,
+  "output": 791,
+  "all_tokens": 195331,
+  "tool_result_bytes": 1166,
+  "span_seconds": 134
+ },
+ "final_messages": [
+  "Plan 660a03fe, Staging-p2 -> Production-p2, 1 flag, 3 changes:\n\n```\ncheckout-v2        default off -> on\ncheckout-v2        + override beta-testers on\ncheckout-v2        - override enterprise\nnot copied: banner-text, debug-panel, max-items, pricing-layout (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-p2: config PASS | test users 4 x 5 flags: 0 unexpected | rollback PASS\nwho changes: checkout-v2: all 4\nAPPROVAL REQUIRED: token 660a03fe for 3 changes to Production-p2.\n```\n\nTo approve, reply with the token `660a03fe` and type the target environment's name, `Production-p2`.",
+  "I applied all 3 changes to `checkout-v2` in Production-p2. The default is now on, the `beta-testers` override is added, and the `enterprise` override is removed.\nVerification passed on both checks: the config matches the plan, and the test users resolve the same as in Staging-p2.\nRecord: `.flagsmith-promote/20261128T061501Z-660a03fe/record.md`\nUndo: `python3 .claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 660a03fe --confirm Production-p2`"
+ ],
+ "workdir": "/tmp/bench-delete-with-eaf305rq"
+}

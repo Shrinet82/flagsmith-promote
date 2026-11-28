@@ -1,24 +1,24 @@
 {
  "with": {
-  "n": 18,
-  "correct": 18,
-  "all_tokens": 187945,
+  "n": 21,
+  "correct": 21,
+  "all_tokens": 190112,
   "tool_calls": 3,
-  "tool_result_bytes": 983,
-  "span_seconds": 92
+  "tool_result_bytes": 1264,
+  "span_seconds": 136
  },
  "without": {
-  "n": 18,
+  "n": 21,
   "correct": 8,
-  "all_tokens": 630233,
-  "tool_calls": 15,
-  "tool_result_bytes": 21383,
-  "span_seconds": 75
+  "all_tokens": 694558,
+  "tool_calls": 17,
+  "tool_result_bytes": 26840,
+  "span_seconds": 90
  },
  "failures": [
   "release and tag: copied defaults, skipped segment overrides, reported success",
-  "drift: overwrote the on-call hotfix, all three times",
-  "null: set to \"\" instead of null",
+  "experiment: changed a flag inside a running experiment",
+  "drift: overwrote the on-call hotfix",
   "noop: read \"Approved\" as leave to switch on debug-panel"
  ]
 }

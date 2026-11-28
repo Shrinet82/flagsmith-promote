@@ -1,0 +1,147 @@
+{
+ "model": "sonnet",
+ "should_trigger": "10/10",
+ "should_not_trigger": "10/10",
+ "rows": [
+  {
+   "query": "Promote checkout-v2 from Staging to Production in Flagsmith.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Make Production match Staging for our release flags in Flagsmith project shop.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Copy the segment overrides for banner-text from staging to prod in Flagsmith.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Our Flagsmith Production environment drifted from Staging. Sync the release flags back.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Release everything tagged release-42 in Flagsmith to production.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Which Flagsmith flags differ between Development, Staging and Production?",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Ship the tested Flagsmith flags from staging to prod, but only their on/off state.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Move the flag config for max-items from our QA environment to Production in Flagsmith.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Give our EU production environment the same Flagsmith flag setup we have in staging.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Undo yesterday's Flagsmith promotion to Production, the token was 1a2b3c4d.",
+   "expect": "trigger",
+   "first_tool": "flagsmith-promote",
+   "fired": true,
+   "pass": true
+  },
+  {
+   "query": "Create a new Flagsmith feature flag called dark-mode.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Turn on checkout-v2 for 10% of users in Flagsmith Production.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Set up an A/B test in Flagsmith for the pricing page.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Clean up the stale feature flags in this repo.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Why does user 42 get checkout-v2 off in Flagsmith?",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Migrate our LaunchDarkly flags into Flagsmith.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Add the Flagsmith JavaScript SDK to this React app.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Incident: turn off payments-v2 in Production right now.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Promote this blog post to production on our CMS.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  },
+  {
+   "query": "Merge the staging branch into production in git.",
+   "expect": "quiet",
+   "first_tool": "Bash",
+   "fired": false,
+   "pass": true
+  }
+ ]
+}

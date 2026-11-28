@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Promote Flagsmith flag state from one environment to another, safely.
 
+  status    which flags differ between the project's environments             (read-only)
   plan      read both environments, list the exact changes, save a run, then
             rehearse it (--no-rehearse to only list)                            (writes to a clone only)
   rehearse  apply the plan to a throwaway clone of the target, check it with
@@ -36,6 +37,7 @@ MAX_PROBES = 8
 TOKEN_HEX = 8
 STALE_CLONE_SECONDS = 1800  # a rehearsal takes about a minute; older clones are leftovers
 SELF = f"python3 {sys.argv[0]}"
+STATUS_LINES = 15  # status lists at most this many differing flags
 STATS = {"calls": 0, "t0": time.time(), "chars": 0}
 LOCK = threading.Lock()
 # Reads that don't depend on each other run at once: each CLI call is a process start and a round trip.
@@ -344,12 +346,55 @@ def expected(source, snapshot, features):
 # --- probes: synthetic users that exercise every segment in play -------------------
 
 
+def _bump(version, step):
+    """A semver one patch above (step 1) or below (step -1) `version`, or None."""
+    try:
+        major, minor, patch = (list(map(int, version.split("."))) + [0, 0])[:3]
+    except ValueError:
+        return None
+    if step > 0:
+        return f"{major}.{minor}.{patch + 1}"
+    if patch:
+        return f"{major}.{minor}.{patch - 1}"
+    if minor:
+        return f"{major}.{minor - 1}.999"
+    return f"{major - 1}.999.999" if major else None
+
+
 def cond_traits(c):
-    prop = c.get("property_") or c.get("property")
-    if c.get("operator") == "EQUAL":
+    """A trait value that satisfies one segment condition, or None when there is no cheap witness
+    (MODULO, PERCENTAGE_SPLIT and non-literal REGEX depend on hashing or patterns)."""
+    prop, op = c.get("property_") or c.get("property"), c.get("operator")
+    value = "" if c.get("value") is None else str(c["value"])
+    if op == "IS_NOT_SET":
+        return {}
+    if op == "IS_SET":
+        return {prop: "set"}
+    if value.endswith(":semver"):
+        version = value[: -len(":semver")]
+        found = {"EQUAL": version, "GREATER_THAN_INCLUSIVE": version, "LESS_THAN_INCLUSIVE": version,
+                 "GREATER_THAN": _bump(version, 1), "LESS_THAN": _bump(version, -1)}.get(op)
+        return {prop: found} if found else None
+    if op == "EQUAL":
         return {prop: c["value"]}
-    if c.get("operator") == "IN":
-        return {prop: str(c["value"]).split(",")[0].strip()}
+    if op == "IN":
+        return {prop: value.split(",")[0].strip()}
+    if op == "NOT_EQUAL":
+        return {prop: value + "-other"}
+    if op == "CONTAINS":
+        return {prop: value}
+    if op == "NOT_CONTAINS":
+        return {prop: "z" if "z" not in value else "y"}
+    if op == "REGEX":
+        literal = value.removeprefix("^").removesuffix("$")
+        return {prop: literal} if literal and all(ch.isalnum() or ch in "-_@" for ch in literal) else None
+    if op in ("GREATER_THAN", "GREATER_THAN_INCLUSIVE", "LESS_THAN", "LESS_THAN_INCLUSIVE"):
+        try:
+            n = float(value)
+        except ValueError:
+            return None
+        n += {"GREATER_THAN": 1, "LESS_THAN": -1}.get(op, 0)
+        return {prop: int(n) if n.is_integer() else n}
     return None
 
 
@@ -395,7 +440,7 @@ def evaluate(project, env, probe):
     args = ["evaluate", "--identity", probe["id"]]  # transient: the identity is not saved
     for k, v in probe["traits"].items():
         args += ["--trait", f"{k}={v}"]
-    return cli(args, project, env, jq=".flags|map_values([.enabled,.value])")
+    return cli(args, project, env, jq=".flags|map_values([.enabled,.value,.reason])")
 
 
 def resolve(project, key, probes):
@@ -415,11 +460,26 @@ def compare(got, want, types):
             expect = want.get(pid, {}).get(name)
             if expect is None:
                 continue
+            seen = have[:2]
             if types.get(name) == "MULTIVARIATE":  # variant buckets hash per environment: compare on/off only
-                expect, have = expect[0], have[0]
-            if expect != have:
-                out.append(f"{pid}: {name} {have} expected {expect}")
+                expect, seen = expect[:1], have[:1]
+            if list(expect[:len(seen)]) != list(seen):
+                why = f" ({have[2]})" if len(have) > 2 and have[2] else ""
+                out.append(f"{pid}: {name} {seen} expected {list(expect[:len(seen)])}{why}")
     return out
+
+
+def who_changes(before, after, types, features):
+    """Per flag, which test users resolve differently after the change: the plan in terms of people."""
+    label = lambda pid: "no segment" if pid == "promote-probe-nobody" else pid.removeprefix("promote-probe-")
+    parts = []
+    for name in features:
+        n = 1 if types.get(name) == "MULTIVARIATE" else 2  # variant buckets hash per environment: on/off only
+        moved = [label(pid) for pid in before if before[pid].get(name, [None])[:n] != after.get(pid, {}).get(name, [None])[:n]]
+        if moved:
+            parts.append(f"{name}: all {len(before)}" if len(moved) == len(before)
+                         else f"{name}: {len(moved)} of {len(before)} test users ({', '.join(moved)})")
+    return "; ".join(parts) or "no test user resolves differently"
 
 
 # --- runs ---------------------------------------------------------------------------
@@ -454,8 +514,8 @@ class Run:
     def save(self, name, obj):
         (self.path / name).write_text(json.dumps(obj, indent=1, sort_keys=True))
 
-    def command(self, verb, token):
-        return f"{SELF} {verb} --approve {token}"
+    def command(self, verb, token, target):
+        return f"{SELF} {verb} --approve {token} --confirm {target}"
 
 
 def resolve_env(project, ref, envs=None):
@@ -468,6 +528,18 @@ def resolve_env(project, ref, envs=None):
 
 def env_settings(project, key):
     return cli(["environment", "get", key], project, jq="{minimum_change_request_approvals, use_v2_feature_versioning}")
+
+
+def experiments(project, key):
+    """Running or paused experiments in an environment. A promotion that changes their flag would contaminate
+    their results. Flagsmith versions without Experimentation answer 404: there is nothing to protect."""
+    try:
+        return cli(["api", f"api/v1/environments/{key}/experiments/?page_size=100"], project,
+                   jq='[.results[]|select(.status=="running" or .status=="paused")|{feature: .feature.name, name, status}]')
+    except Failed as e:
+        if "404" in str(e):
+            return []
+        raise
 
 
 def require_no_change_requests(project, target):
@@ -516,9 +588,10 @@ def cmd_plan(a):
     source, target = resolve_env(project, a.source, envs), resolve_env(project, a.target, envs)
     if source["key"] == target["key"]:
         raise Usage("--from and --to are the same environment")
-    src_doc, dst_doc, settings = together(lambda: cli(["environment", "document", source["key"]], project),
-                                          lambda: cli(["environment", "document", target["key"]], project),
-                                          lambda: env_settings(project, target["key"]))
+    src_doc, dst_doc, settings, running = together(lambda: cli(["environment", "document", source["key"]], project),
+                                                   lambda: cli(["environment", "document", target["key"]], project),
+                                                   lambda: env_settings(project, target["key"]),
+                                                   lambda: experiments(project, target["key"]))
     src, dst = together(lambda: live(project, source["key"], src_doc), lambda: live(project, target["key"], dst_doc))
     names = select(project, src_doc["project"]["id"], a.features, src)
     missing = [n for n in names if n not in src or n not in dst]
@@ -540,9 +613,10 @@ def cmd_plan(a):
     run = Run(RUNS / f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}-{token}")
     run.path.mkdir(parents=True, exist_ok=True)
     cr = bool(settings.get("minimum_change_request_approvals"))
+    blocking = [e for e in running if e["feature"] in changed]
     run.save("plan.json", {"project": project, "from": source, "to": target, "features": changed, "selected": names,
                            "ops": ops, "token": token, "warnings": warnings, "change_requests": cr, "probes": probes,
-                           "only": only})
+                           "only": only, "experiments": blocking, "experiment_ok": a.experiment_ok if blocking else None})
     run.save("source.json", src)
     run.save("target-snapshot.json", dst)
     run.save("target-snapshot-document.json", dst_doc)  # raw backup of the target before any change
@@ -568,6 +642,15 @@ def cmd_plan(a):
     if cr:
         footer()
         raise Refused(f"{target['name']} requires change requests; the CLI cannot raise one, so make this change in the dashboard")
+    for e in blocking:
+        say(f"experiment: {e['feature']} is in {e['status']} experiment \"{e['name']}\" in {target['name']}"
+            + (f"; overridden: {a.experiment_ok}" if a.experiment_ok else ""))
+    if blocking and not a.experiment_ok:
+        footer()
+        names = ",".join(sorted({e["feature"] for e in blocking}))
+        raise Refused(f"changing {names} would contaminate {'an experiment' if len(blocking) == 1 else 'experiments'} in "
+                      f"{target['name']} (\"{blocking[0]['name']}\"). Re-plan with --exclude {names}, or, only if the human "
+                      "gives a reason, --experiment-ok \"<their reason>\"")
     if a.no_rehearse:
         footer("rehearse")
         return
@@ -611,6 +694,7 @@ def rehearse(run):
         expect = {pid: {n: (from_source.get(pid, {}).get(n) if n in features else v) for n, v in flags.items()}
                   for pid, flags in baseline.items()}
         unexpected = compare(got, expect, types)
+        moved = who_changes(baseline, got, types, plan["features"])
         back = diff(snapshot, after, plan["features"])
         writer.run(clone, back)
         restored = mismatches(live(project, clone), snapshot)
@@ -618,7 +702,8 @@ def rehearse(run):
             f"{len(snapshot)} flags: {len(unexpected)} unexpected | rollback {verdict(restored)}")
         for u in unexpected[:5]:
             say(f"  {u}")
-        result.update(config=config, unexpected=unexpected, restored=restored, rehearsed=got,
+        say(f"who changes: {moved}")
+        result.update(config=config, unexpected=unexpected, restored=restored, rehearsed=got, who_changes=moved,
                       **{"pass": not config and not unexpected and not restored})
     finally:
         try:
@@ -630,14 +715,19 @@ def rehearse(run):
         footer()
         raise Failed("rehearsal failed; do not apply")
     say(f"APPROVAL REQUIRED: token {plan['token']} for {count(len(plan['ops']), 'change')} to {target['name']}. "
-        f"STOP: show the human the plan; after they approve this token, run: {run.command('apply', plan['token'])}")
+        f"STOP: show the human the plan. Only after they reply with this token and type {target['name']}, run: "
+        f"{run.command('apply', plan['token'], target['name'])}")
     footer()
 
 
-def approved(run, token):
+def approved(run, token, confirm):
+    """The token says which plan; the target's name, typed by the human, says they know where it lands."""
     plan = run.load("plan.json")
     if token != plan["token"]:
         raise Refused("the approval token does not match this plan")
+    if confirm != plan["to"]["name"]:
+        raise Refused(f"writing to {plan['to']['name']} needs --confirm {plan['to']['name']}, the target's name as the human "
+                      "typed it with their approval" + (f"; got {confirm!r}" if confirm else ""))
     return plan
 
 
@@ -648,14 +738,18 @@ def write_record(run, plan, status, done, problems=()):
              f"- Project: {plan['project']}",
              f"- Flags: {', '.join(plan['features'])}",
              f"- Rehearsal: clone `{reh['clone']}`, config PASS, {len(reh.get('unexpected', []))} unexpected test-user results, rollback PASS",
+             f"- Who changes: {reh.get('who_changes', '-')}",
              f"- Applied: {done}/{len(plan['ops'])} changes",
              f"- Verification: {verdict(list(problems))}", "",
              "## Changes", "", "| Flag | Change | How |", "|---|---|---|"]
     for op in plan["ops"]:
         how = "`PATCH featurestates/<id>` via `flagsmith api`" if "clear" in op else f"`flagsmith {' '.join(op['cmd'])}`"
         lines.append(f"| {op['feature']} | {op['desc']} | {how} |")
-    lines += ["", "## Rollback", "", f"`{run.command('rollback', plan['token'])}` restores the target to",
+    lines += ["", "## Rollback", "", f"`{run.command('rollback', plan['token'], plan['to']['name'])}` restores the target to",
               "`target-snapshot.json` (raw document: `target-snapshot-document.json`)."]
+    if plan.get("experiment_ok"):
+        lines += ["", "## Experiment override", ""] + [f"- {e['feature']}: \"{e['name']}\" ({e['status']})" for e in plan["experiments"]]
+        lines += [f"- Reason given: {plan['experiment_ok']}"]
     if plan["warnings"]:
         lines += ["", "## Warnings", ""] + [f"- {w}" for w in plan["warnings"]]
     (run.path / "record.md").write_text("\n".join(lines) + "\n")
@@ -664,7 +758,7 @@ def write_record(run, plan, status, done, problems=()):
 
 def cmd_apply(a):
     run = Run.find(a.run, a.approve)
-    plan = approved(run, a.approve)
+    plan = approved(run, a.approve, a.confirm)
     reh = run.load("rehearsal.json") if run.has("rehearsal.json") else {}
     if not (reh.get("pass") and reh.get("token") == plan["token"]):
         raise Refused("this plan has not passed a rehearsal; run rehearse first")
@@ -683,7 +777,7 @@ def cmd_apply(a):
         run.save("apply.json", {"done": writer.done, "error": str(e), "after": None})
         rec = write_record(run, plan, "PARTIAL", writer.done, [str(e)])
         say(f"FAILED after {writer.done}/{len(plan['ops'])} changes to {target['name']}; it is partly changed")
-        say(f"  restore it: {run.command('rollback', plan['token'])}")
+        say(f"  restore it: {run.command('rollback', plan['token'], plan['to']['name'])}")
         say(f"  record: {rec}")
         footer()
         raise Failed(str(e))
@@ -705,15 +799,15 @@ def cmd_apply(a):
     say(f"  config matches plan: {verdict(config)}")
     say(f"  test users resolve {like}: {verdict(users[:3])}")
     say(f"  record: {rec}")
-    say(f"  undo: {run.command('rollback', plan['token'])}")
+    say(f"  undo: {run.command('rollback', plan['token'], plan['to']['name'])}")
     footer()
     if config or users:
-        raise Failed(f"verification failed; to undo: {run.command('rollback', plan['token'])}")
+        raise Failed(f"verification failed; to undo: {run.command('rollback', plan['token'], plan['to']['name'])}")
 
 
 def cmd_rollback(a):
     run = Run.find(a.run, a.approve)
-    plan = approved(run, a.approve)
+    plan = approved(run, a.approve, a.confirm)
     if not run.has("apply.json"):
         raise Refused("nothing to roll back: this plan was never applied")
     project, target = plan["project"], plan["to"]
@@ -733,6 +827,58 @@ def cmd_rollback(a):
     footer()
     if left:
         raise Failed("rollback did not fully restore the snapshot")
+
+
+def describe(flag):
+    """One flag in one environment, in a few words."""
+    bits = ["on" if flag["enabled"] else "off"]
+    if flag["value"] is not None:
+        v = json.dumps(flag["value"])
+        bits[0] += " " + (v if len(v) <= 30 else v[:27] + "...")
+    weights = ",".join(f"{k}={pct(w)}" for k, w in sorted(flag["weights"].items()) if w)
+    if weights:
+        bits.append(f"weights {weights}")
+    if flag["overrides"]:
+        bits.append("overrides " + ", ".join(o["segment"] for o in flag["overrides"]))
+    return ", ".join(bits)
+
+
+def cmd_status(a):
+    """Read-only: which flags differ between the project's environments, grouped by identical state."""
+    project = a.project or os.environ.get("FLAGSMITH_PROJECT")
+    if not project:
+        raise Usage("pass -p/--project or set FLAGSMITH_PROJECT")
+    config, envs = together(lambda: cli(["config"], project), lambda: cli(["environment", "list"], project, jq="[.[]|{name,api_key}]"))
+    envs = [e for e in envs if not e["name"].startswith(CLONE_PREFIX)]
+    if a.envs:
+        wanted = [n.strip() for n in a.envs.split(",") if n.strip()]
+        envs = [resolve_env(project, n, envs) for n in wanted]
+        envs = [{"name": e["name"], "api_key": e["key"]} for e in envs]
+    if len(envs) < 2:
+        raise Usage("need at least two environments to compare")
+    states = together(*[lambda e=e: live(project, e["api_key"]) for e in envs])
+    names = list(dict.fromkeys(n for st in states for n in st))
+    if a.features:
+        project_id = cli(["environment", "document", envs[0]["api_key"]], project, jq=".project.id")
+        names = [n for n in select(project, project_id, a.features, {n: None for n in names}) if n in names]
+    org = (config.get("organisation") or {}).get("name") or ""
+    say(f"status {project} @ {(config.get('apiUrl') or {}).get('value', '?')}{' · ' + org if org else ''} · "
+        f"{count(len(envs), 'environment')}: {', '.join(e['name'] for e in envs)}")
+    differ = []
+    for n in names:
+        groups = {}
+        for e, st in zip(envs, states):
+            flag = st.get(n)
+            key = json.dumps(flag, sort_keys=True) if flag else "missing"
+            groups.setdefault(key, (flag, []))[1].append(e["name"])
+        if len(groups) > 1:
+            differ.append(n)
+            if len(differ) <= STATUS_LINES:
+                say(f"  {n:<18} " + " | ".join(f"{', '.join(where)}: {describe(flag) if flag else 'missing'}" for flag, where in groups.values()))
+    if len(differ) > STATUS_LINES:
+        say(f"  ... {len(differ) - STATUS_LINES} more differ")
+    say(f"same everywhere: {count(len(names) - len(differ), 'flag')}")
+    footer(f"promote plan -p {project} --from <source> --to <target> --features <flags>" if differ else "")
 
 
 def cmd_cleanup(a):
@@ -772,19 +918,25 @@ def main():
     p.add_argument("--exclude", help="comma-separated flags to leave out")
     p.add_argument("--only", help=f"comma-separated aspects to copy: {', '.join(ASPECTS)} (default: all)")
     p.add_argument("--no-rehearse", action="store_true", help="only list the changes; rehearse later")
+    p.add_argument("--experiment-ok", metavar="REASON", help="promote flags that are in a running experiment; the human's reason goes in the record")
     for name, text in (("rehearse", "try the plan on a throwaway clone"), ("apply", "write the approved plan"),
                        ("rollback", "restore the plan's snapshot")):
         s = sub.add_parser(name, help=text)
         s.add_argument("--run", help="run id (default: the latest)")
         if name != "rehearse":
             s.add_argument("--approve", required=True, help="the token the human approved")
+            s.add_argument("--confirm", help="the target environment's name, as the human typed it")
         if name == "rollback":
             s.add_argument("--force", action="store_true", help="overwrite changes made after the apply")
+    st = sub.add_parser("status", help="read-only: which flags differ between environments")
+    st.add_argument("-p", "--project", help="project name or id (or FLAGSMITH_PROJECT)")
+    st.add_argument("--envs", help="comma-separated environments to compare (default: all)")
+    st.add_argument("--features", help="comma-separated flag names and tag:<label> entries (default: all)")
     c = sub.add_parser("cleanup", help="delete stale rehearsal clones")
     c.add_argument("-p", "--project")
     c.add_argument("--dry-run", action="store_true", help="list them only")
     a = ap.parse_args()
-    commands = {"plan": cmd_plan, "rehearse": cmd_rehearse, "apply": cmd_apply, "rollback": cmd_rollback, "cleanup": cmd_cleanup}
+    commands = {"status": cmd_status, "plan": cmd_plan, "rehearse": cmd_rehearse, "apply": cmd_apply, "rollback": cmd_rollback, "cleanup": cmd_cleanup}
     try:
         commands[a.cmd](a)
     except Usage as e:

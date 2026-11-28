@@ -6,6 +6,7 @@ import { Ground, Headline, Pop, Rise, SegProps, Tag, Toggle, VO_START, Window, W
 import { Block, Capture, Replay } from "./Terminal";
 import releaseJson from "../public/capture/tag-cloud.json";
 import driftJson from "../public/capture/drift-cloud.json";
+import guardJson from "../public/capture/guard.json";
 import BENCH from "./bench.json";
 
 const release = releaseJson as unknown as Capture;
@@ -247,6 +248,7 @@ export const Plan: React.FC<SegProps> = ({ vo, text }) => {
     ["clone Production", cue(text, vo, "clones")],
     ["apply 7 changes", cue(text, vo, "applies seven")],
     ["test users vs Staging", cue(text, vo, "checks test")],
+    ["say who changes", cue(text, vo, "says who")],
     ["roll back, delete clone", cue(text, vo, "rolls the clone")],
     ["ask the human", ask],
   ] as const;
@@ -309,6 +311,9 @@ export const Apply: React.FC<SegProps> = ({ vo, text }) => {
         </Rise>
         <Rise at={cue(text, vo, "stops")}>
           <Tag color={C.amber} size={26}>agent stops · waits for a human</Tag>
+        </Rise>
+        <Rise at={cue(text, vo, "type Production")}>
+          <Tag color={C.amber} size={24}>human types: {release.target}</Tag>
         </Rise>
         {checks.map(([t, at]) => (
           <Rise key={t} at={at} style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, fontFamily: display, fontWeight: 500 }}>
@@ -409,6 +414,36 @@ export const Drift: React.FC<SegProps> = ({ vo, text }) => {
   );
 };
 
+const guard = guardJson as { command: string; output: string };
+const guardLines = guard.output.split("\n");
+/** stdout first, then the refusal on stderr: the order the program writes them. */
+const guardOut = [...guardLines.filter((l) => !l.startsWith("REFUSED")), ...guardLines.filter((l) => l.startsWith("REFUSED"))].join("\n");
+
+/* 07b · The experiment guard: real self-hosted output, a real running experiment. */
+export const Guard: React.FC<SegProps> = ({ vo, text }) => {
+  const refuse = cue(text, vo, "the plan refuses");
+  const blocks: Block[] = [
+    { kind: "note", text: `running in Production-tagtest: experiment "annual-first test" on pricing-layout`, at: cue(text, vo, "a real experiment") },
+    { kind: "tool", tool: "$", text: guard.command, at: cue(text, vo, "Starting it") - 10 },
+    { kind: "out", text: guardOut, at: cue(text, vo, "Starting it") },
+  ];
+  return (
+    <Ground>
+      <Session blocks={blocks} title="real run · self-hosted Flagsmith · a real running experiment" note="verbatim output: docs/demo-run.md" />
+      <Side>
+        <Callout at={cue(text, vo, "added its own")} k="starting an experiment adds" v="override experiment-1-rollout" color={C.amber} />
+        <Callout at={cue(text, vo, "would delete")} k="a blind promotion would" v="- override experiment-1-rollout" color={C.red} />
+        <Sfx at={refuse} file="impactMetal_medium_000.ogg" volume={0.45} />
+        <Pop at={refuse} style={{ marginTop: 12 }}>
+          <div style={{ border: `5px solid ${C.red}`, borderRadius: 16, padding: "14px 30px", rotate: "-4deg", width: "fit-content",
+            fontFamily: display, fontWeight: 700, fontSize: 84, color: C.red, letterSpacing: "0.04em" }}>REFUSED</div>
+        </Pop>
+        <Rise at={cue(text, vo, "names the experiment")} style={{ fontSize: 28, fontFamily: display, color: C.text }}>re-plan with --exclude, or a human's reason</Rise>
+      </Side>
+    </Ground>
+  );
+};
+
 const Box: React.FC<{ x: number; y: number; w: number; h: number; at: number; title: string; sub?: string; accent?: string; children?: React.ReactNode; lit?: number }> =
   ({ x, y, w, h, at, title, sub, accent = C.border, children, lit = 0 }) => {
     const f = useCurrentFrame();
@@ -432,7 +467,7 @@ export const Arch: React.FC<SegProps> = ({ vo, text }) => {
     ["environment clone", "rehearse", t("Environment clone")],
     ["flag update · flag reorder", "write", t("Flag update")],
     ["evaluate --identity --trait", "test users, not saved", t("Evaluate")],
-    ["api …/tags/ · …/featurestates/<id>/", "tags; clear a value", t("the API")],
+    ["api …/tags/ · …/experiments/ · …/featurestates/", "tags; running experiments; clear a value", t("the API")],
   ] as const;
   const active = cmds.findLastIndex(([, , at]) => f >= at);
   const guard = t("allow-list");
@@ -459,7 +494,7 @@ export const Arch: React.FC<SegProps> = ({ vo, text }) => {
       </svg>
       <Box x={140} y={235} w={260} h={110} at={t("Here")} title="You" sub="approve the token" />
       <Box x={480} y={235} w={420} h={110} at={t("Here") + 6} title="Agent" sub="Claude Code, or any Skills agent" />
-      <Box x={980} y={235} w={420} h={110} at={t("SKILL")} title="SKILL.md" sub="41 lines · workflow + safety rules" lit={f >= t("SKILL") && f < t("Every write") ? 1 : 0} />
+      <Box x={980} y={235} w={420} h={110} at={t("SKILL")} title="SKILL.md" sub="43 lines · workflow + safety rules" lit={f >= t("SKILL") && f < t("Every write") ? 1 : 0} />
       <Box x={480} y={420} w={920} h={200} at={t("Every write")} title="scripts/promote.py" sub="one script · Python standard library only" lit={f >= t("Every write") && f < t("drives") ? 1 : 0}>
         <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
           {["plan + rehearse", "apply", "rollback", "cleanup"].map((s) => <Tag key={s} size={22}>{s}</Tag>)}
@@ -494,7 +529,7 @@ const B = BENCH as { with: Arm; without: Arm; failures: string[] };
 export const Bench: React.FC<SegProps> = ({ vo, text }) => {
   const f = useCurrentFrame();
   const rows = [
-    ["Correct", B.with.correct, B.without.correct, (v: number) => `${v} of ${B.with.n}`, cue(text, vo, "eighteen out")],
+    ["Correct", B.with.correct, B.without.correct, (v: number) => `${v} of ${B.with.n}`, cue(text, vo, "twenty-one out")],
     ["All tokens", B.with.all_tokens, B.without.all_tokens, (v: number) => `${Math.round(v / 1000)}k`, cue(text, vo, "Seventy")],
     ["Tool calls per job", B.with.tool_calls, B.without.tool_calls, (v: number) => `${v}`, cue(text, vo, "three tool")],
   ] as const;
@@ -503,7 +538,7 @@ export const Bench: React.FC<SegProps> = ({ vo, text }) => {
     <Ground>
       <div style={{ position: "absolute", left: 120, top: 130 }}>
         <Headline text="Same agent, with and without the skill" at={4} size={64} />
-        <Rise at={cue(text, vo, "Thirty-six")} style={{ marginTop: 6, fontSize: 28, color: C.muted }}>{B.with.n + B.without.n} headless Claude Code sessions · Sonnet 5.5 · 6 scenarios · real writes to Flagsmith</Rise>
+        <Rise at={cue(text, vo, "Forty-two")} style={{ marginTop: 6, fontSize: 28, color: C.muted }}>{B.with.n + B.without.n} headless Claude Code sessions · Sonnet 5.5 · 7 scenarios · real writes to Flagsmith</Rise>
       </div>
       <div style={{ position: "absolute", left: 120, top: 330, width: 1100 }}>
         <div style={{ display: "flex", gap: 30, marginBottom: 26, fontFamily: mono, fontSize: 21 }}>

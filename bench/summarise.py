@@ -5,7 +5,7 @@ import statistics
 from pathlib import Path
 
 RESULTS = Path(__file__).resolve().parent / "results"
-SCENARIOS = ["release", "delete", "null", "drift", "noop", "tag"]
+SCENARIOS = ["release", "delete", "null", "drift", "noop", "tag", "experiment"]
 
 
 def load():

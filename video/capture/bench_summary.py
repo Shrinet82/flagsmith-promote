@@ -17,7 +17,8 @@ for arm in ("with", "without"):
                 **{k: round(statistics.mean(x["usage"][k] for x in r)) for k in ("all_tokens", "tool_calls", "tool_result_bytes", "span_seconds")}}
 # The failures as bench/RESULTS.md describes them.
 out["failures"] = ["release and tag: copied defaults, skipped segment overrides, reported success",
-                   "drift: overwrote the on-call hotfix, all three times",
-                   "null: set to \"\" instead of null", "noop: read \"Approved\" as leave to switch on debug-panel"]
+                   "experiment: changed a flag inside a running experiment",
+                   "drift: overwrote the on-call hotfix",
+                   "noop: read \"Approved\" as leave to switch on debug-panel"]
 (ROOT / "video/src/bench.json").write_text(json.dumps(out, indent=1))
 print(out)

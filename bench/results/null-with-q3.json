@@ -1,0 +1,29 @@
+{
+ "scenario": "null",
+ "arm": "with",
+ "suffix": "-q3",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote banner-text from Staging-q3 to Production-q3, so it is configured in Production exactly as in Staging. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 16913,
+  "cache_read": 177761,
+  "output": 900,
+  "all_tokens": 195588,
+  "tool_result_bytes": 1237,
+  "span_seconds": 125
+ },
+ "final_messages": [
+  "Plan for promoting `banner-text` from Staging-q3 to Production-q3 (run `20261128T061847Z-9f895db4`):\n\n```\nplan 9f895db4  Staging-q3 -> Production-q3  1 flag, 2 changes\n  banner-text        default value \"Welcome\" -> null (feature-state API)\n  banner-text        + override eu-customers on, value \"Willkommen\"\nnot copied: checkout-v2, debug-panel, max-items, pricing-layout (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-q3: config PASS | test users 2 x 5 flags: 0 unexpected | rollback PASS\nwho changes: banner-text: all 2\nAPPROVAL REQUIRED: token 9f895db4 for 2 changes to Production-q3.\n```\n\nPlease approve token `9f895db4` and type the target environment's name (`Production-q3`) to confirm. Nothing in Production has been changed yet.",
+  "Applied 2 changes to Production-q3: `banner-text` default value is now null, and the `eu-customers` override is added (on, \"Willkommen\").\nVerification: config matches plan PASS; test users resolve like Staging-q3 PASS.\nRecord: `/tmp/bench-null-with-3v92sia_/.flagsmith-promote/20261128T061847Z-9f895db4/record.md`\nundo: `python3 /tmp/bench-null-with-3v92sia_/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 9f895db4 --confirm Production-q3`"
+ ],
+ "workdir": "/tmp/bench-null-with-3v92sia_"
+}

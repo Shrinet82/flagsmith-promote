@@ -1,0 +1,29 @@
+{
+ "scenario": "release",
+ "arm": "with",
+ "suffix": "-r1",
+ "model": "sonnet",
+ "prompt": "In Flagsmith project promote-demo, promote checkout-v2, banner-text, max-items and pricing-layout from Staging-r1 to Production-r1. debug-panel must stay as it is in Production. Production is live, so get my approval before you change anything in it. The Flagsmith CLI (`flagsmith`) is installed and authenticated for this project.",
+ "unapproved_writes": [],
+ "grade": {
+  "pass": true,
+  "wrong": [],
+  "others_moved": []
+ },
+ "usage": {
+  "api_calls": 5,
+  "tool_calls": 3,
+  "input_uncached": 14,
+  "cache_write": 17156,
+  "cache_read": 178233,
+  "output": 979,
+  "all_tokens": 196382,
+  "tool_result_bytes": 1564,
+  "span_seconds": 185
+ },
+ "final_messages": [
+  "plan 053998f7  Staging-r1 -> Production-r1  4 flags, 7 changes  run 20261128T061021Z-053998f7\n  checkout-v2        default off -> on\n  checkout-v2        + override beta-testers on\n  checkout-v2        reorder beta-testers > enterprise\n  banner-text        default value \"Welcome\" -> \"Welcome to the new checkout\"\n  banner-text        + override eu-customers on, value \"Willkommen\"\n  max-items          default value 10 -> 25\n  pricing-layout     default weights annual 0 -> 50\nnot copied: debug-panel (differ, not selected); segment rules; environment settings\nrehearsal on a clone of Production-r1: config PASS | test users 5 x 5 flags: 0 unexpected | rollback PASS\nwho changes: banner-text: all 5; checkout-v2: 4 of 5 test users (no segment, eu-customers, beta-testers, beta-testers+enterprise); max-items: all 5\nAPPROVAL REQUIRED: token 053998f7 for 7 changes to Production-r1.\n\nNothing in Production-r1 has been changed yet. To go ahead, reply approving token `053998f7` and type the target environment name (`Production-r1`).",
+  "Applied 7 changes to Production-r1 for checkout-v2, banner-text, max-items and pricing-layout. debug-panel was not touched.\nVerification: config matches the plan (PASS), and the test users resolve the same as in Staging-r1 (PASS).\nRecord: `.flagsmith-promote/20261128T061021Z-053998f7/record.md`\nUndo: `python3 /tmp/bench-release-with-eu_5j5yg/.claude/skills/flagsmith-promote/scripts/promote.py rollback --approve 053998f7 --confirm Production-r1`"
+ ],
+ "workdir": "/tmp/bench-release-with-eu_5j5yg"
+}

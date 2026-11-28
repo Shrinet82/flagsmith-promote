@@ -149,14 +149,45 @@ def matches(rule, traits):
     return not any(checks)
 
 
+def _order(trait, value):
+    """Compare a trait with a condition value the way Flagsmith does: semver, then numbers. None if not comparable."""
+    if str(value).endswith(":semver"):
+        try:
+            return tuple(map(int, str(trait).split("."))), tuple(map(int, str(value)[:-7].split(".")))
+        except ValueError:
+            return None
+    try:
+        return float(trait), float(value)
+    except ValueError:
+        return None
+
+
 def cond_ok(c, traits):
-    prop = c.get("property_", c.get("property"))
+    prop, op, value = c.get("property_", c.get("property")), c["operator"], c.get("value")
+    if op == "IS_NOT_SET":
+        return prop not in traits
     if prop not in traits:
         return False
-    if c["operator"] == "EQUAL":
-        return str(traits[prop]) == str(c["value"])
-    if c["operator"] == "IN":
-        return str(traits[prop]) in c["value"].split(",")
+    t = traits[prop]
+    if op == "IS_SET":
+        return True
+    if op == "EQUAL":
+        return str(t) == str(value)
+    if op == "NOT_EQUAL":
+        return str(t) != str(value)
+    if op == "IN":
+        return str(t) in str(value).split(",")
+    if op == "CONTAINS":
+        return str(value) in str(t)
+    if op == "NOT_CONTAINS":
+        return str(value) not in str(t)
+    if op == "REGEX":
+        import re
+        return re.search(str(value), str(t)) is not None
+    pair = _order(t, value)
+    if pair and op in ("GREATER_THAN", "GREATER_THAN_INCLUSIVE", "LESS_THAN", "LESS_THAN_INCLUSIVE"):
+        a, b = pair
+        return {"GREATER_THAN": a > b, "GREATER_THAN_INCLUSIVE": a >= b, "LESS_THAN": a < b, "LESS_THAN_INCLUSIVE": a <= b}[op]
     return False
 
 
@@ -183,6 +214,8 @@ def main(argv):
     state = load()
     cmd = rest[:2]
 
+    if cmd == ["config"]:
+        return out({"apiUrl": {"value": "http://fake.flagsmith"}, "organisation": {"value": 1, "name": "Fake Org"}}, opts)
     if cmd == ["environment", "list"]:
         return out([{"name": e["name"], "api_key": k} for k, e in state["environments"].items()], opts)
     if cmd == ["environment", "get"]:
@@ -220,6 +253,12 @@ def main(argv):
             fid = int(path.split("feature=")[1])
             fname = next(n for n, m in state["features"].items() if m["id"] == fid)
             return out({"results": [{"id": fs_id(state, key, fname, None), "feature_segment": None, "identity": None}]}, opts)
+        if not opts.get("-X") and "/experiments/" in path:  # same shape as the real list endpoint
+            key = path.split("/")[3]
+            items = [{"id": i + 1, "name": e["name"], "status": e["status"],
+                      "feature": {"id": state["features"][e["feature"]]["id"], "name": e["feature"]}}
+                     for i, e in enumerate(state.get("experiments", {}).get(key, []))]
+            return out({"count": len(items), "next": None, "results": items}, opts)
         if not opts.get("-X") and path.startswith("api/v1/projects/1/tags/"):
             return out({"count": len(state.get("tags", {})), "next": None,
                         "results": [{"id": i, "label": label} for label, i in state.get("tags", {}).items()]}, opts)
