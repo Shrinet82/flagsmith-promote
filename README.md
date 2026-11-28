@@ -106,6 +106,13 @@ Exit codes: `0` ok, `1` the CLI or a check failed, `2` bad usage, `3` refused. R
 
 The script needs only Python 3.10+, with no packages: `python3 skills/flagsmith-promote/scripts/promote.py --help`.
 
+**Flagsmith Cloud:**
+
+```bash
+flagsmith login                                                   # or, headless: export FLAGSMITH_API_KEY=<organisation API key>
+python3 demo/seed.py --project "<your project>" --suffix=-demo    # Free plan allows one project: adds Staging-demo / Production-demo
+```
+
 **Self-hosted Flagsmith:**
 
 ```bash
@@ -114,6 +121,33 @@ export FLAGSMITH_API_KEY_localhost_8000=<organisation API key>   # the CLI's per
 export FLAGSMITH_SDK_API_URL=http://localhost:8000               # host root: the CLI appends /api/v1
 python3 demo/seed.py --project promote-demo                      # the demo release used here
 ```
+
+| Variable | Needed | What for |
+|---|---|---|
+| `FLAGSMITH_API_KEY` | Cloud, headless only | organisation API key, if you don't `flagsmith login` |
+| `FLAGSMITH_API_KEY_<host>` | self-hosted | the same key, under the CLI's per-host name |
+| `FLAGSMITH_API_URL` | self-hosted | your instance; Cloud is the default |
+| `FLAGSMITH_SDK_API_URL` | self-hosted | the host root, for `evaluate` (test users) |
+| `FLAGSMITH_ORGANISATION` | if you belong to several | organisation id or name |
+| `FLAGSMITH_PROJECT` | optional | instead of passing `-p` |
+| `FLAGSMITH_BIN` | optional | a CLI that is not `flagsmith` on PATH |
+
+Keys stay in the environment or the OS keychain. Nothing is written to the repo.
+
+**Run it by hand, and what should happen.** After the seed (Cloud names shown):
+
+```bash
+P="python3 skills/flagsmith-promote/scripts/promote.py"
+$P plan -p "<your project>" --from Staging-demo --to Production-demo --features tag:release-42
+#   7 changes listed, then: rehearsal on a clone ...: config PASS | test users ...: 0 unexpected | rollback PASS
+#   APPROVAL REQUIRED: token <8 hex>   (nothing in Production-demo has changed)
+$P apply --approve <token>
+#   applied 7 changes | config matches plan: PASS | test users resolve like Staging-demo: PASS | undo: ...
+$P rollback --approve <token>
+#   rollback <token>: 6 changes to Production-demo | restored: PASS
+```
+
+The same run, verbatim: [docs/cloud-run.md](docs/cloud-run.md) (Cloud) and [docs/demo-run.md](docs/demo-run.md) (self-hosted).
 
 ## Evidence
 
