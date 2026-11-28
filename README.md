@@ -4,7 +4,7 @@ An [Agent Skill](https://agentskills.io/specification) that promotes Flagsmith f
 
 Built for **Toggle Wars, Track 04: Flagsmith Agent Skills**.
 
-**▶ Demo video (2:56):** https://youtu.be/kt6Zpe8SZl0. It shows real Claude Code sessions on Flagsmith Cloud, the Flagsmith dashboard before and after, the architecture, and the benchmark.
+**▶ Demo video (2:58, captioned):** https://youtu.be/obkN50o6oKY. It shows real Claude Code sessions on Flagsmith Cloud, the Flagsmith dashboard before and after, the architecture, and the benchmark.
 
 > "Staging is right. Make Production match it, but only for these four flags, and don't break anyone."
 

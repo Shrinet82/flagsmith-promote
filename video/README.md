@@ -1,6 +1,6 @@
 # Demo video
 
-Watch it: https://youtu.be/kt6Zpe8SZl0
+Watch it: https://youtu.be/obkN50o6oKY
 
 A 2:58 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) and rendered on Remotion Lambda. Nothing in the terminal scenes was typed by hand: they replay recorded agent sessions.
 
