@@ -1,6 +1,6 @@
 # Demo video
 
-A 2:58 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) and rendered on Remotion Lambda. Nothing in the terminal scenes was typed by hand: they replay recorded agent sessions.
+A 2:51 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) and rendered on Remotion Lambda. Nothing in the terminal scenes was typed by hand: they replay recorded agent sessions.
 
 | Scene | What it shows | Source |
 |---|---|---|
@@ -22,14 +22,14 @@ A 2:58 video (1920×1080, 30 fps) built in [Remotion](https://www.remotion.dev) 
    python3 video/capture/bench_summary.py
    ```
    Earlier self-hosted recordings (v1.1) are kept in `capture/archive/` and `capture/release-concurrent-eof.json`.
-2. **Narration** is Amazon Polly (generative voice "Matthew") reading `vo.json`, normalised to -15 LUFS with ffmpeg.
+2. **Narration** is Amazon Polly (generative voice "Matthew") reading `vo.json`, normalised to -15 LUFS with ffmpeg. "GitHub" is written "Git Hub" there: read as one word, the voice said "Gite-hub".
 3. **Preview** with `npx remotion studio`.
 4. **Render** on Remotion Lambda (function `remotion-render-4-0-535-mem3008mb-disk2048mb-900sec`):
    ```bash
    npx remotion lambda sites create src/index.ts --site-name=flagsmith-promote --region=us-east-1
    npx remotion lambda render flagsmith-promote Main out/flagsmith-promote.mp4 --region=us-east-1
    ```
-   The render used 99 Lambdas, took 29 s and cost about $0.06.
+   The render used 98 Lambdas, took 24 s and cost about $0.07.
 
 ## Credits
 

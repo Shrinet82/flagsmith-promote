@@ -64,7 +64,7 @@ export const Hook: React.FC<SegProps> = ({ vo, text }) => {
     <Ground>
       <div style={{ position: "absolute", left: 120, top: 150, width: 1000 }}>
         <Headline text="Staging is right." at={4} size={92} />
-        <Headline text="Make Production match it." at={cue(text, vo, "Make")} size={92} color={C.line} />
+        <Headline text="Make Production match it." at={cue(text, vo, "Now you need")} size={92} color={C.line} />
         <Rise at={quiet} style={{ marginTop: 40, fontSize: 40, color: C.muted, maxWidth: 820, lineHeight: 1.3 }}>
           Done by hand, it <span style={{ color: C.red }}>fails quietly</span>.
         </Rise>
@@ -94,18 +94,18 @@ export const Hook: React.FC<SegProps> = ({ vo, text }) => {
 /* 02 · Why promotion is harder than copying values. */
 export const Hard: React.FC<SegProps> = ({ vo, text }) => {
   const f = useCurrentFrame();
-  const a = cue(text, vo, "A new segment");
-  const b = cue(text, vo, "The CLI");
+  const a = cue(text, vo, "The order");
+  const b = cue(text, vo, "Some values");
   const c = cue(text, vo, "on Flagsmith Cloud");
   const last = prog(f, a + 30, a + 60, inOut);
   return (
     <Ground>
       <div style={{ position: "absolute", left: 120, top: 150 }}>
-        <Headline text="It is harder than copying values." at={4} size={76} />
+        <Headline text="Why is it hard? Small details." at={4} size={76} />
       </div>
       <Card x={120} y={340} w={540} h={480} at={a}>
         <Kicker color={C.line}>Priority</Kicker>
-        <div style={{ fontFamily: display, fontWeight: 700, fontSize: 40, lineHeight: 1.15 }}>A new override always lands last</div>
+        <div style={{ fontFamily: display, fontWeight: 700, fontSize: 40, lineHeight: 1.15 }}>The order of overrides matters</div>
         <div style={{ position: "relative", height: 200, marginTop: 24 }}>
           <div style={{ position: "absolute", top: 0, left: 0, right: 0 }}><Row label="1  enterprise" on={false} /></div>
           <div style={{ position: "absolute", left: 0, right: 0, top: interpolate(last, [0, 1], [-10, 76]), opacity: prog(f, a + 20, a + 30) }}>
@@ -116,7 +116,7 @@ export const Hard: React.FC<SegProps> = ({ vo, text }) => {
       </Card>
       <Card x={690} y={340} w={540} h={480} at={b}>
         <Kicker color={C.line}>Values</Kicker>
-        <div style={{ fontFamily: display, fontWeight: 700, fontSize: 40, lineHeight: 1.15 }}>The CLI can't set a value to null</div>
+        <div style={{ fontFamily: display, fontWeight: 700, fontSize: 40, lineHeight: 1.15 }}>Some values must stay empty</div>
         <div style={{ marginTop: 40, fontFamily: mono, fontSize: 30, color: C.muted }}>flag update --value <span style={{ color: C.red }}>?</span></div>
         <Pop at={b + 30} style={{ marginTop: 34, fontFamily: mono, fontSize: 64, fontWeight: 700 }}>
           null <span style={{ color: C.red }}>≠</span> ""
@@ -124,9 +124,9 @@ export const Hard: React.FC<SegProps> = ({ vo, text }) => {
       </Card>
       <Card x={1260} y={340} w={540} h={480} at={c}>
         <Kicker color={C.line}>Flagsmith Cloud</Kicker>
-        <div style={{ fontFamily: display, fontWeight: 700, fontSize: 40, lineHeight: 1.15 }}>The environment document is a cache</div>
+        <div style={{ fontFamily: display, fontWeight: 700, fontSize: 40, lineHeight: 1.15 }}>Cloud shows changes late</div>
         <Pop at={c + 20} style={{ marginTop: 34, fontFamily: display, fontWeight: 700, fontSize: 110, color: C.amber, lineHeight: 1 }}>60 s+</Pop>
-        <div style={{ marginTop: 14, fontSize: 25, color: C.muted, lineHeight: 1.35, opacity: prog(f, c + 30, c + 45) }}>it still showed the old value after a write. Live reads: flag list, flag get</div>
+        <div style={{ marginTop: 14, fontSize: 25, color: C.muted, lineHeight: 1.35, opacity: prog(f, c + 30, c + 45) }}>still the old value, a minute after a write. So we read live.</div>
       </Card>
       <Rise at={c + 40} style={{ position: "absolute", left: 120, top: 870, fontSize: 30, color: C.muted }}>
         Each one found on a live Flagsmith, self-hosted and Cloud, with CLI v2.0.0.
@@ -174,18 +174,18 @@ export const Impact: React.FC<SegProps> = ({ vo, text }) => {
 export const Meet: React.FC<SegProps> = ({ vo, text }) => {
   const f = useCurrentFrame();
   const name = cue(text, vo, "flagsmith-promote");
-  const marks = [cue(text, vo, "plans"), cue(text, vo, "rehearses"), cue(text, vo, "waits")];
-  const chips = [["plan", C.line], ["rehearse on a clone", C.line], ["wait for you", C.amber]] as const;
+  const marks = [cue(text, vo, "plans"), cue(text, vo, "tests it"), cue(text, vo, "waits")];
+  const chips = [["plan", C.line], ["test on a copy", C.line], ["wait for your OK", C.amber]] as const;
   return (
     <Ground>
       <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 34 }}>
         <Sfx at={name} file="switch_002.ogg" volume={0.5} />
         <Pop at={name - 8}><Toggle size={96} at={name} /></Pop>
         <Headline text="flagsmith-promote" at={name} size={128} />
-        <Rise at={cue(text, vo, "an Agent")} style={{ fontSize: 40, color: C.muted }}>An Agent Skill for the Flagsmith CLI</Rise>
+        <Rise at={cue(text, vo, "an Agent")} style={{ fontSize: 40, color: C.muted }}>An Agent Skill for your AI coding agent</Rise>
         <div style={{ display: "flex", gap: 16 }}>
-          {["--features checkout-v2,banner-text", "--features tag:release-42", "--only enabled,overrides"].map((t, i) => (
-            <Pop key={t} at={cue(text, vo, ["by name", "by Flagsmith tag", "only some"][i])}><Tag size={24} color={C.muted}>{t}</Tag></Pop>
+          {["by name", "by tag: release-42", "only some parts"].map((t, i) => (
+            <Pop key={t} at={cue(text, vo, ["by name", "by Flagsmith tag", "only some"][i])}><Tag size={28} color={C.muted}>{t}</Tag></Pop>
           ))}
         </div>
         <div style={{ display: "flex", gap: 22, marginTop: 30, alignItems: "center" }}>
