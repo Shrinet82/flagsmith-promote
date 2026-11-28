@@ -11,7 +11,7 @@ import VO from "../vo.json";
 const T = 12;
 // Narration length in seconds per segment (ffprobe of public/vo/*.mp3, made by Amazon Polly).
 const LEN: Record<string, number> = {
-  "01-hook": 9.744, "02-impact": 10.08, "03-hard": 10.176, "04-meet": 12.552, "05-plan": 16.272,
+  "01-hook": 9.744, "02-impact": 12.288, "03-hard": 14.016, "04-meet": 11.928, "05-plan": 16.272,
   "06-apply": 11.88, "06b-dash": 12.696, "07-drift": 8.376, "08-arch": 29.208, "09-bench": 19.92, "10-outro": 8.088,
 };
 const SEGS: { key: string; C: React.FC<SegProps>; chapter: string; extra?: number }[] = [
