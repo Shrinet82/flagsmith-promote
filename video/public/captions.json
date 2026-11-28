@@ -1,0 +1,466 @@
+{
+ "01-hook": [
+  {
+   "text": "Your new feature works in Staging.",
+   "startMs": 80,
+   "endMs": 1960
+  },
+  {
+   "text": "Now you need the same flags in Production.",
+   "startMs": 1960,
+   "endMs": 4080
+  },
+  {
+   "text": "Done by hand, this fails quietly.",
+   "startMs": 4080,
+   "endMs": 6240
+  },
+  {
+   "text": "The dashboard looks right,",
+   "startMs": 6240,
+   "endMs": 7520
+  },
+  {
+   "text": "but your beta testers still get the old",
+   "startMs": 7520,
+   "endMs": 9240
+  },
+  {
+   "text": "checkout.",
+   "startMs": 9240,
+   "endMs": 9810
+  }
+ ],
+ "02-impact": [
+  {
+   "text": "Flagsmith's own team asked for this in",
+   "startMs": 40,
+   "endMs": 1960
+  },
+  {
+   "text": "2021. Issue #542:",
+   "startMs": 1960,
+   "endMs": 4800
+  },
+  {
+   "text": "apply a feature's value,",
+   "startMs": 4800,
+   "endMs": 6200
+  },
+  {
+   "text": "its variants and its segment overrides",
+   "startMs": 6200,
+   "endMs": 8200
+  },
+  {
+   "text": "from one environment to another.",
+   "startMs": 8200,
+   "endMs": 9760
+  },
+  {
+   "text": "It is still open,",
+   "startMs": 9760,
+   "endMs": 10680
+  },
+  {
+   "text": "and not on the short-term roadmap.",
+   "startMs": 10680,
+   "endMs": 12370
+  }
+ ],
+ "03-hard": [
+  {
+   "text": "It is harder than copying values.",
+   "startMs": 40,
+   "endMs": 2000
+  },
+  {
+   "text": "A new segment override always lands last,",
+   "startMs": 2000,
+   "endMs": 4440
+  },
+  {
+   "text": "so priority changes.",
+   "startMs": 4440,
+   "endMs": 5840
+  },
+  {
+   "text": "The CLI can't set a value to null.",
+   "startMs": 5840,
+   "endMs": 8080
+  },
+  {
+   "text": "And on Flagsmith Cloud,",
+   "startMs": 8080,
+   "endMs": 9640
+  },
+  {
+   "text": "the environment document lags behind",
+   "startMs": 9640,
+   "endMs": 11280
+  },
+  {
+   "text": "writes, so a plan read from it can miss a",
+   "startMs": 11280,
+   "endMs": 13400
+  },
+  {
+   "text": "hotfix.",
+   "startMs": 13400,
+   "endMs": 14130
+  }
+ ],
+ "04-meet": [
+  {
+   "text": "So we built flagsmith-promote:",
+   "startMs": 120,
+   "endMs": 1880
+  },
+  {
+   "text": "an Agent Skill for the Flagsmith CLI.",
+   "startMs": 1880,
+   "endMs": 4400
+  },
+  {
+   "text": "Pick flags by name or by Flagsmith tag,",
+   "startMs": 4400,
+   "endMs": 6880
+  },
+  {
+   "text": "or copy only some aspects.",
+   "startMs": 6880,
+   "endMs": 8840
+  },
+  {
+   "text": "It plans, rehearses on a throwaway clone,",
+   "startMs": 8840,
+   "endMs": 11160
+  },
+  {
+   "text": "and waits for you.",
+   "startMs": 11160,
+   "endMs": 12050
+  }
+ ],
+ "05-plan": [
+  {
+   "text": "This is a real Claude Code session,",
+   "startMs": 120,
+   "endMs": 2080
+  },
+  {
+   "text": "on Flagsmith Cloud.",
+   "startMs": 2080,
+   "endMs": 3470
+  },
+  {
+   "text": "I ask for every flag tagged release-42.",
+   "startMs": 3470,
+   "endMs": 5930
+  },
+  {
+   "text": "One command plans and rehearses:",
+   "startMs": 5930,
+   "endMs": 7930
+  },
+  {
+   "text": "it reads both environments live,",
+   "startMs": 7930,
+   "endMs": 9600
+  },
+  {
+   "text": "clones Production, applies 7 changes,",
+   "startMs": 9600,
+   "endMs": 12160
+  },
+  {
+   "text": "checks test users against Staging,",
+   "startMs": 12160,
+   "endMs": 14120
+  },
+  {
+   "text": "says who changes,",
+   "startMs": 14120,
+   "endMs": 15140
+  },
+  {
+   "text": "rolls the clone back, and deletes it.",
+   "startMs": 15140,
+   "endMs": 16970
+  }
+ ],
+ "06-apply": [
+  {
+   "text": "The approval token is a hash of the plan",
+   "startMs": 80,
+   "endMs": 2150
+  },
+  {
+   "text": "and of Production's state.",
+   "startMs": 2150,
+   "endMs": 3640
+  },
+  {
+   "text": "The agent stops and waits.",
+   "startMs": 3640,
+   "endMs": 5160
+  },
+  {
+   "text": "Once I approve and type Production's name,",
+   "startMs": 5160,
+   "endMs": 7280
+  },
+  {
+   "text": "apply re-checks Production,",
+   "startMs": 7360,
+   "endMs": 8970
+  },
+  {
+   "text": "writes, verifies the config and the test",
+   "startMs": 8970,
+   "endMs": 11120
+  },
+  {
+   "text": "users, and prints the undo command.",
+   "startMs": 11120,
+   "endMs": 13290
+  }
+ ],
+ "06b-dash": [
+  {
+   "text": "The Flagsmith dashboard agrees:",
+   "startMs": 40,
+   "endMs": 2050
+  },
+  {
+   "text": "checkout-v2 is on,",
+   "startMs": 2050,
+   "endMs": 3560
+  },
+  {
+   "text": "with beta-testers ahead of enterprise,",
+   "startMs": 3560,
+   "endMs": 5520
+  },
+  {
+   "text": "banner-text has its EU override,",
+   "startMs": 5520,
+   "endMs": 7570
+  },
+  {
+   "text": "and debug-panel stayed off.",
+   "startMs": 7570,
+   "endMs": 9520
+  },
+  {
+   "text": "One rollback command put it all back.",
+   "startMs": 9600,
+   "endMs": 11570
+  }
+ ],
+ "07-drift": [
+  {
+   "text": "A second session.",
+   "startMs": 20,
+   "endMs": 1250
+  },
+  {
+   "text": "While I read the plan,",
+   "startMs": 1280,
+   "endMs": 2490
+  },
+  {
+   "text": "someone hotfixes Production.",
+   "startMs": 2520,
+   "endMs": 4160
+  },
+  {
+   "text": "The token no longer matches,",
+   "startMs": 4160,
+   "endMs": 5800
+  },
+  {
+   "text": "so apply refuses, and the hotfix survives.",
+   "startMs": 5800,
+   "endMs": 8490
+  }
+ ],
+ "07b-guard": [
+  {
+   "text": "Experiments get the same care.",
+   "startMs": 40,
+   "endMs": 2040
+  },
+  {
+   "text": "Here, a real experiment is running on",
+   "startMs": 2040,
+   "endMs": 3920
+  },
+  {
+   "text": "pricing-layout in Production.",
+   "startMs": 3920,
+   "endMs": 5760
+  },
+  {
+   "text": "Starting it added its own override,",
+   "startMs": 5920,
+   "endMs": 7760
+  },
+  {
+   "text": "and a blind promotion would delete it.",
+   "startMs": 7760,
+   "endMs": 9600
+  },
+  {
+   "text": "So the plan refuses,",
+   "startMs": 9600,
+   "endMs": 10800
+  },
+  {
+   "text": "and names the experiment.",
+   "startMs": 10800,
+   "endMs": 12170
+  }
+ ],
+ "08-arch": [
+  {
+   "text": "Here is how it fits together.",
+   "startMs": 40,
+   "endMs": 1650
+  },
+  {
+   "text": "SKILL.md is 43 lines of workflow and",
+   "startMs": 1840,
+   "endMs": 4480
+  },
+  {
+   "text": "safety rules.",
+   "startMs": 4480,
+   "endMs": 5320
+  },
+  {
+   "text": "Every write goes through one Python",
+   "startMs": 5320,
+   "endMs": 6960
+  },
+  {
+   "text": "script, which drives the Flagsmith CLI.",
+   "startMs": 6960,
+   "endMs": 9760
+  },
+  {
+   "text": "Flag list and flag get read live state.",
+   "startMs": 9760,
+   "endMs": 12460
+  },
+  {
+   "text": "Environment clone rehearses.",
+   "startMs": 12460,
+   "endMs": 14200
+  },
+  {
+   "text": "Flag update and reorder write.",
+   "startMs": 14200,
+   "endMs": 16280
+  },
+  {
+   "text": "Evaluate checks test users.",
+   "startMs": 16280,
+   "endMs": 18200
+  },
+  {
+   "text": "And the API handles tags,",
+   "startMs": 18200,
+   "endMs": 20040
+  },
+  {
+   "text": "experiments and null values.",
+   "startMs": 20040,
+   "endMs": 21720
+  },
+  {
+   "text": "An allow-list blocks every other",
+   "startMs": 21720,
+   "endMs": 23480
+  },
+  {
+   "text": "environment.",
+   "startMs": 23480,
+   "endMs": 24120
+  }
+ ],
+ "09-bench": [
+  {
+   "text": "We benchmarked it.",
+   "startMs": 40,
+   "endMs": 1120
+  },
+  {
+   "text": "42 headless Sonnet sessions, 7 scenarios.",
+   "startMs": 1120,
+   "endMs": 4270
+  },
+  {
+   "text": "With the skill,",
+   "startMs": 4270,
+   "endMs": 5080
+  },
+  {
+   "text": "21 out of 21 were correct,",
+   "startMs": 5080,
+   "endMs": 7080
+  },
+  {
+   "text": "against eight without.",
+   "startMs": 7080,
+   "endMs": 8440
+  },
+  {
+   "text": "73% fewer tokens,",
+   "startMs": 8440,
+   "endMs": 10360
+  },
+  {
+   "text": "and 3 tool calls instead of 17.",
+   "startMs": 10360,
+   "endMs": 12800
+  },
+  {
+   "text": "Without it, agents skipped overrides,",
+   "startMs": 12800,
+   "endMs": 15000
+  },
+  {
+   "text": "overwrote a hotfix,",
+   "startMs": 15000,
+   "endMs": 16210
+  },
+  {
+   "text": "and touched a running experiment.",
+   "startMs": 16210,
+   "endMs": 17850
+  }
+ ],
+ "10-outro": [
+  {
+   "text": "flagsmith-promote.",
+   "startMs": 40,
+   "endMs": 1620
+  },
+  {
+   "text": "Plan, rehearse, approve, apply,",
+   "startMs": 1720,
+   "endMs": 4560
+  },
+  {
+   "text": "verify, roll back.",
+   "startMs": 4560,
+   "endMs": 6360
+  },
+  {
+   "text": "Open source, on GitHub.",
+   "startMs": 6360,
+   "endMs": 8170
+  }
+ ]
+}

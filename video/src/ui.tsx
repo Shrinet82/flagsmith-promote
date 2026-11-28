@@ -130,3 +130,20 @@ export const Hud: React.FC<{ chapter: string; total: number; start: number }> = 
     </AbsoluteFill>
   );
 };
+
+type Line = { text: string; startMs: number; endMs: number };
+
+/** Burned-in subtitles: the narration line being spoken, so the video works with the sound off. */
+export const Subtitles: React.FC<{ lines: Line[] }> = ({ lines }) => {
+  const f = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const ms = (f / fps) * 1000;
+  const line = lines.find((l) => ms >= l.startMs && ms < l.endMs);
+  if (!line) return null;
+  return (
+    <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 34, pointerEvents: "none" }}>
+      <div style={{ maxWidth: 1500, padding: "10px 24px", borderRadius: 10, background: "#0b0e13d9", border: `1px solid ${C.border}`,
+        fontFamily, fontWeight: 500, fontSize: 36, lineHeight: 1.25, color: C.text, textAlign: "center" }}>{line.text}</div>
+    </AbsoluteFill>
+  );
+};

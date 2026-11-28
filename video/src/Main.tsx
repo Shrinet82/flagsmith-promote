@@ -4,9 +4,10 @@ import { Audio } from "@remotion/media";
 import { TransitionSeries, linearTiming } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { C } from "./theme";
-import { Hud, SegProps, VO_START } from "./ui";
+import { Hud, SegProps, Subtitles, VO_START } from "./ui";
 import { Apply, Arch, Bench, Dash, Drift, Guard, Hard, Hook, Impact, Meet, Outro, Plan } from "./Scenes";
 import VO from "../vo.json";
+import CAPTIONS from "../public/captions.json";
 
 const T = 12;
 // Narration length in seconds per segment (ffprobe of public/vo/*.mp3, made by Amazon Polly).
@@ -48,6 +49,7 @@ export const Main: React.FC = () => (
     {PLAN.map((s, i) => (
       <Sequence key={s.key} from={STARTS[i] + VO_START} durationInFrames={Math.ceil(s.vo * 30) + 6}>
         <Audio src={staticFile(`vo/${s.key}.mp3`)} />
+        <Subtitles lines={(CAPTIONS as Record<string, { text: string; startMs: number; endMs: number }[]>)[s.key]} />
       </Sequence>
     ))}
     <Audio src={staticFile("music.mp3")} volume={(f) => interpolate(f, [0, 30, TOTAL - 120, TOTAL - 70, TOTAL], [0, 0.07, 0.07, 0.22, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
